@@ -116,10 +116,10 @@ class ConfigTest(unittest.TestCase):
     def test_env_parser(self):
         import tempfile, os
         with tempfile.NamedTemporaryFile("w", suffix=".env", delete=False) as f:
-            f.write("A=1   # comment\nB='two words'\n# skip\nexport C=3\nD=\n")
+            f.write("A=1   # comment\nB='two words'\n# skip\nexport C=3\nD=\nE=     # https://example.com/keys\n")
         env = load_env(f.name)
         os.unlink(f.name)
-        self.assertEqual(env, {"A": "1", "B": "two words", "C": "3", "D": ""})
+        self.assertEqual(env, {"A": "1", "B": "two words", "C": "3", "D": "", "E": ""})
 
 
 class FamilyTest(unittest.TestCase):

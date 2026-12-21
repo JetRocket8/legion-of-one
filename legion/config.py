@@ -126,7 +126,7 @@ def load_env(path: str | Path = ".env") -> dict[str, str]:
         if v[:1] in ("'", '"') and v[-1:] == v[:1] and len(v) >= 2:
             v = v[1:-1]
         else:
-            v = re.split(r"\s+#", v, maxsplit=1)[0].strip()
+            v = "" if v.startswith("#") else re.split(r"\s+#", v, maxsplit=1)[0].strip()
         out[k] = v
     return out
 

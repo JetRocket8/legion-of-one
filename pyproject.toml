@@ -46,4 +46,4 @@ legion = "legion.cli:main"
 packages = ["legion"]
 
 [tool.setuptools.package-data]
-legion = ["web/*", "web/demo/*", "web/fonts/*", "web/fonts/licenses/*", "web/vendor/*"]
+legion = ["templates/*", "web/*", "web/demo/*", "web/fonts/*", "web/fonts/licenses/*", "web/vendor/*"]

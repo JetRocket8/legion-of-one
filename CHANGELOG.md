@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [0.1.0] - 2026-12-21
 
 ### Added
+- `legion init` writes a starter `legion.yaml` and `.env` into a folder, so `pipx install legion-of-one` is enough to begin.
 - Missions: a strategist plans with acceptance criteria and optional questions, workers from
   different model families run subtasks in dependency stages, an auditor from another family
   checks the result and sends it back once. Failed members are replaced automatically.

@@ -14,15 +14,19 @@ inside Claude, Cursor and other agents.
 
 ## Quick start
 
-Python 3.10 or newer. From a clone of this repository:
+Python 3.10 or newer.
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -e .
-cp .env.example .env               # fill in at least one key
-cp legion.example.yaml legion.yaml
-.venv/bin/legion check             # who can report for duty
-.venv/bin/legion run "Compare the free tiers of Groq and OpenRouter for a hobby project"
+pipx install legion-of-one         # or: pip install legion-of-one
+mkdir legion && cd legion
+legion init                        # writes legion.yaml and .env here
+# put at least one API key in .env, then:
+legion check                       # who can report for duty
+legion run "Compare the free tiers of Groq and OpenRouter for a hobby project"
 ```
+
+Run `legion` commands from this folder: that is where it reads `legion.yaml` and `.env` and keeps
+mission logs. To work on Legion itself, clone the repository and `pip install -e .` instead.
 
 The deliverable goes to stdout and progress to stderr, so `legion run "…" > report.md` works.
 
@@ -30,15 +34,15 @@ To watch missions, start the server and open the address it prints (http://127.0
 default). Press **+** to send a mission, or pick a recording under **Missions** (the list icon).
 
 ```bash
-.venv/bin/legion serve
+legion serve
 ```
 
 To keep it running, starting at login and coming back if it stops (launchd on macOS, systemd on
 Linux), and to check the whole setup:
 
 ```bash
-.venv/bin/legion service install     # legion service uninstall removes it
-.venv/bin/legion doctor              # config, server, service, DeepSeek Harness plugin
+legion service install     # legion service uninstall removes it
+legion doctor              # config, server, service, DeepSeek Harness plugin
 ```
 
 ## What a mission does

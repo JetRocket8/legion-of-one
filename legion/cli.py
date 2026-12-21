@@ -191,6 +191,25 @@ def _mcp(args) -> int:
         return 0
 
 
+def _init(folder: Path) -> int:
+    """Copy the starter config and key file into `folder`. Never overwrites."""
+    from importlib.resources import files
+    folder.mkdir(parents=True, exist_ok=True)
+    tpl = files("legion") / "templates"
+    for name, target in (("legion.yaml", "legion.yaml"), ("env", ".env")):
+        dest = folder / target
+        if dest.exists():
+            print(f"kept   {dest} (already there)")
+            continue
+        dest.write_text((tpl / name).read_text(encoding="utf-8"), encoding="utf-8")
+        if target == ".env":
+            dest.chmod(0o600)
+        print(f"wrote  {dest}")
+    where = "" if folder.resolve() == Path.cwd().resolve() else f"cd {folder} && "
+    print(f"\nNext: put at least one API key in {folder / '.env'}, then run\n  {where}legion check")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="legion", description="Legion of One — an AI squad in one API")
     ap.add_argument("-c", "--config", help="path to legion.yaml (default: ./legion.yaml)")
@@ -204,6 +223,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--no-ask", action="store_true", help="never wait for answers; the squad decides")
     r.add_argument("--quiet", action="store_true", help="no progress lines")
     r.add_argument("--json", action="store_true", help="print raw events (JSON lines) to stderr")
+
+    i = sub.add_parser("init", help="write a starter legion.yaml and .env into a folder")
+    i.add_argument("dir", nargs="?", default=".", help="folder to set up (default: this one)")
 
     sub.add_parser("check", help="who can report for duty with the current keys")
 
@@ -232,6 +254,8 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--dsh-profile", action="append", metavar="DIR", help="Harness profile folder to check (repeatable)")
 
     args = ap.parse_args(argv)
+    if args.cmd == "init":
+        return _init(Path(args.dir))
     if args.cmd == "service":
         return _service(args)
     if args.cmd == "doctor":

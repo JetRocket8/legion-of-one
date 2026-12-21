@@ -12,29 +12,32 @@
 
 ## 快速开始
 
-需要 Python 3.10 或更新版本。在本仓库的克隆目录里：
+需要 Python 3.10 或更新版本。
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -e .
-cp .env.example .env               # 至少填一把 key
-cp legion.example.yaml legion.yaml
-.venv/bin/legion check             # 看看谁能到岗
-.venv/bin/legion run "对比 Groq 和 OpenRouter 的免费额度，哪个更适合个人项目"
+pipx install legion-of-one         # 或 pip install legion-of-one
+mkdir legion && cd legion
+legion init                        # 在这里生成 legion.yaml 和 .env
+# 在 .env 里至少填一把 key，然后：
+legion check                       # 看看谁能到岗
+legion run "对比 Groq 和 OpenRouter 的免费额度，哪个更适合个人项目"
 ```
+
+`legion` 命令都在这个文件夹里运行：配置、key 和任务录像都在这里。想改 Legion 本身的代码，就克隆仓库后用 `pip install -e .` 安装。
 
 结果输出到 stdout，进度输出到 stderr，所以 `legion run "…" > report.md` 可以直接存成文件。
 
 想看沙盘，就启动服务，打开它打印的地址（默认 http://127.0.0.1:8788）。点 **+** 下达任务，或在 **Missions**（列表图标）里选一段录像。
 
 ```bash
-.venv/bin/legion serve
+legion serve
 ```
 
 想让它常驻后台（开机自启、崩溃后自动重启；macOS 用 launchd，Linux 用 systemd），并一键检查整套环境：
 
 ```bash
-.venv/bin/legion service install     # 用 legion service uninstall 卸载
-.venv/bin/legion doctor              # 检查配置、服务、后台常驻和 DeepSeek Harness 插件
+legion service install     # 用 legion service uninstall 卸载
+legion doctor              # 检查配置、服务、后台常驻和 DeepSeek Harness 插件
 ```
 
 ## 一次任务怎么跑
