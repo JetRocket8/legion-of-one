@@ -1,0 +1,5 @@
+# dsh-legion bundle layer: mounts this package once. The host half does nothing; the browser
+# half (exports["./client"]) registers the Legion sidebar page and follows Legion's feed.
+- insert:
+    - id: dsh-legion
+      name: dsh-legion

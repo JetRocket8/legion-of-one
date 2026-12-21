@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
+versions follow [Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - 2026-12-21
+
+### Added
+- Missions: a strategist plans with acceptance criteria and optional questions, workers from
+  different model families run subtasks in dependency stages, an auditor from another family
+  checks the result and sends it back once. Failed members are replaced automatically.
+- Interfaces: `legion run`, `check`, `replay`, `serve`; HTTP API with server-sent events; an
+  OpenAI-compatible `/v1/chat/completions` endpoint with streamed progress.
+- `legion mcp`: a Model Context Protocol server over stdio with `run_mission`, `get_status`,
+  `answer_question` and `list_missions`. Every mission comes with a live watch link.
+- Web view: a 3D sand table with three theatres (snow massif, plain, sea), job-based posts,
+  couriers on horse and boat, per-theatre figure kits, a glass HUD with timeline, plan, result and
+  squad drawers, moment cards linked to their soldiers, a per-figure dossier with measured stats,
+  live questions, a mission composer, phone layout and reduced-motion support.
+- Mission logs as JSON lines, replayable in the terminal and on the sand table; `?at=` links to a
+  moment.
+- Role squads in one `legion.yaml`, tool plugins, daily request caps and stat priors per member.
+- Watch other agents: `POST /v1/ingest` and `GET /v1/feed` for work that runs elsewhere; a Claude
+  Code plugin (hooks plus the MCP server) and Codex CLI hooks that turn every prompt into a mission;
+  a DeepSeek Harness sidebar plugin; `?embed=1&follow=<source>` pages and `LEGION_ORIGINS`.
+- `legion service` keeps the server running at login (launchd or systemd) and guards the Harness
+  plugin across app updates; `legion doctor` checks and repairs the setup.
+- English and Chinese HUD, chosen from the mission's language; event-driven live progress; idle
+  figures; the board stops drawing while it is off screen.

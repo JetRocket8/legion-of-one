@@ -1,0 +1,40 @@
+# Engineering squad. Paste this over the `roles:` section of your legion.yaml.
+# Note: workers can read public docs but never run code or touch your files.
+roles:
+  architect:
+    name: Architect
+    avatar: analyst
+    color: "#10b981"
+    duty: Choose the approach, interfaces and data model; state the trade-offs.
+    tools: []
+    members:
+      - modelscope:deepseek-ai/DeepSeek-V4.1-Flash-1017
+      - openrouter:inclusionai/ling-3.2-flash:free
+  engineer:
+    name: Engineer
+    avatar: engineer
+    color: "#f97316"
+    duty: Write the code for the assigned piece, complete and runnable, with brief comments.
+    tools: []
+    members:
+      - modelscope:deepseek-ai/DeepSeek-V4.1-Flash-1017
+      - openrouter:baidu/ernie-5.5-flash-preview:free
+  docs_scout:
+    name: Docs Scout
+    avatar: scout
+    color: "#3b82f6"
+    duty: Look up current library docs, versions and known issues; link every claim.
+    tools: [web_search, fetch_page]
+    must_use_tools: true
+    members:
+      - gemini:gemini-flash-lite-latest
+      - openrouter:particle-ai/particle-1:free
+  tester:
+    name: Tester
+    avatar: auditor
+    color: "#d64545"
+    duty: Write test cases and list edge cases the engineer's code must handle.
+    tools: []
+    members:
+      - modelscope:Qwen/Qwen3.8-27B
+      - openrouter:nvidia/nemotron-3.5-super-vl:free

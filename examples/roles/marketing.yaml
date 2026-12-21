@@ -1,0 +1,31 @@
+# Marketing / content squad. Paste this over the `roles:` section of your legion.yaml.
+# Members are examples — keep the ones `legion check` shows as ready.
+roles:
+  researcher:
+    name: Researcher
+    avatar: scout
+    color: "#3b82f6"
+    duty: Find competitor moves, campaigns, prices and audience data; every fact with link and date.
+    tools: [web_search, fetch_page, now]
+    must_use_tools: true
+    members:
+      - openrouter:baidu/ernie-5.5-flash-preview:free
+      - gemini:gemini-flash-lite-latest
+  strategist_mkt:
+    name: Planner
+    avatar: analyst
+    color: "#10b981"
+    duty: Turn findings into positioning, key messages and channel choices, with trade-offs.
+    tools: [calculator]
+    members:
+      - modelscope:Qwen/Qwen3.8-27B
+      - openrouter:inclusionai/ling-3.2-flash:free
+  copywriter:
+    name: Copywriter
+    avatar: writer
+    color: "#a855f7"
+    duty: Write headlines, posts and scripts in the brand's voice and the audience's language.
+    tools: []
+    members:
+      - openrouter:baidu/ernie-5.5-flash-preview:free
+      - modelscope:deepseek-ai/DeepSeek-V4.1-Flash-1017

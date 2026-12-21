@@ -1,0 +1,18 @@
+{
+  "name": "legion",
+  "version": "0.1.0",
+  "description": "Watch Claude Code work on the Legion of One sand table, and send missions to the Legion squad.",
+  "license": "MIT",
+  "author": {
+    "name": "Jet Rocket"
+  },
+  "homepage": "https://github.com/JetRocket8/legion-of-one",
+  "repository": "https://github.com/JetRocket8/legion-of-one",
+  "keywords": [
+    "visualization",
+    "agents",
+    "mcp",
+    "hooks",
+    "multi-agent"
+  ]
+}

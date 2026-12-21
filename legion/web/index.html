@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Legion of One</title>
+<meta name="description" content="An AI squad behind one API. Watch different models plan, work, audit and deliver on a living sand table.">
+<meta name="theme-color" content="#1b211d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%2327302a'/%3E%3Ccircle cx='16' cy='16' r='12' fill='none' stroke='%23e7bb63' stroke-width='1.5'/%3E%3Ctext x='16' y='21.5' text-anchor='middle' font-family='Georgia,serif' font-size='16' fill='%23f3f1ea'%3EL%3C/text%3E%3C/svg%3E">
+<link rel="preload" href="fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="tokens.css?v=13">
+<link rel="stylesheet" href="hud.css?v=2">
+<link rel="modulepreload" href="i18n.js?v=3">
+</head>
+<body>
+<div id="live" class="vh" aria-live="polite"></div>
+<div class="stage" id="stage" aria-label="The sand table" data-t-aria="stage"></div>
+<div class="tilt" aria-hidden="true"></div>
+
+<header class="hud top-l">
+  <h1 class="mark">Legion of One</h1>
+  <div class="task" id="task"></div>
+</header>
+<div class="hud top-r glass">
+  <span class="live-pill" id="livePill"><i aria-hidden="true"></i><span data-t="live">Live</span></span>
+  <div class="seg" role="group" aria-label="Replay speed" data-t-aria="speed" id="speed">
+    <button class="press" type="button" data-speed="fit" aria-pressed="true" aria-label="Fit to about a minute" data-t-aria="fitAria" data-t="fit">Fit</button><button class="press" type="button" data-speed="1" aria-pressed="false">1×</button>
+  </div>
+</div>
+
+<nav class="hud rail glass" aria-label="Panels" data-t-aria="panels">
+  <button class="lens press" type="button" data-panel="missions" aria-pressed="false" aria-label="Missions" title="Missions" data-t-aria="missions" data-t-title="missions"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></button>
+  <hr>
+  <button class="lens press" type="button" data-panel="plan" aria-pressed="false" hidden aria-label="Plan" title="Plan" data-t-aria="plan" data-t-title="plan"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5 9 4l6 2.5L20.5 4v13.5L15 20l-6-2.5L3.5 20z"/><path d="M9 4v13.5M15 6.5V20"/></svg></button>
+  <button class="lens press" type="button" data-panel="result" aria-pressed="false" aria-label="Result" title="Result" data-t-aria="result" data-t-title="result"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4M9 12.5h6M9 16h6"/></svg><i class="badge" hidden></i></button>
+  <button class="lens press" type="button" data-panel="squad" aria-pressed="false" aria-label="Squad" title="Squad" data-t-aria="squad" data-t-title="squad"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9.5" r="2.4"/><path d="M15.5 14.2c2.6-.2 4.5 1.4 5 4.3"/></svg></button>
+  <hr class="before-new">
+  <button class="lens new press" type="button" id="newBtn" aria-label="New mission" title="New mission" data-t-aria="newMission" data-t-title="newMission"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg></button>
+</nav>
+<aside class="hud drawer glass" id="drawer" aria-live="off" hidden></aside>
+
+<div class="hud qcard glass" id="qcard" role="region" aria-label="The squad asks" data-t-aria="qcard" hidden></div>
+
+<svg class="tether" id="tether" aria-hidden="true"><path id="tether-path" d=""/><circle id="tether-end" r="4.5" cx="-20" cy="-20"/></svg>
+<div class="tag glass" id="tag" aria-hidden="true"><b></b><small></small></div>
+<div class="ribbon" id="ribbon" role="list" aria-label="Key moments" data-t-aria="moments"></div>
+
+<footer class="hud tl glass">
+  <div class="tl-row">
+    <div class="transport">
+      <button class="pill-btn press" type="button" id="play" aria-label="Pause" title="Pause (Space)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg></button>
+      <button class="pill-btn press" type="button" id="restart" aria-label="Restart" title="Restart (Home)" data-t-aria="restart" data-t-title="restartTitle"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/></svg></button>
+    </div>
+    <div class="clock" id="clock" aria-hidden="true">00:00</div>
+    <button class="now press" type="button" id="now" data-panel="log" aria-pressed="false" title="Show the timeline" data-t-title="nowTitle"><i class="dot"></i><span data-t="unpacking">Unpacking the squad</span></button>
+    <div class="stats"><span><b id="s-calls">0</b><span data-t="calls">calls</span></span><span><b id="s-crit">–</b><span data-t="criteria">criteria</span></span></div>
+  </div>
+  <div class="track-wrap" id="trackwrap" role="slider" tabindex="0" aria-label="Mission time" data-t-aria="missionTime" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="00:00">
+    <div class="track"><div class="fill" id="fill"></div></div>
+  </div>
+</footer>
+
+<div class="hud toast glass" id="toast" role="status"></div>
+
+<dialog class="sheet glass" id="composer" aria-labelledby="composerTitle">
+  <form method="dialog" id="missionForm">
+    <h2 id="composerTitle" data-t="newMission">New mission</h2>
+    <p class="lede" id="composerLede" data-t="composerLede">Say what you need. The strategist plans it, the squad works it, the auditor checks it against your criteria.</p>
+    <div id="composerBody">
+      <label class="lbl" for="taskInput" data-t="missionLbl">Mission</label>
+      <textarea class="field" id="taskInput" rows="3" required data-t-ph="taskPh" placeholder="Compare the free tiers of three hosted vector databases"></textarea>
+      <label class="lbl" for="acceptInput"><span data-t="acceptLbl">Acceptance criteria</span> <span style="color:var(--fg-3)" data-t="acceptHint">(optional, one per line)</span></label>
+      <textarea class="field" id="acceptInput" rows="2" style="min-height:64px" data-t-ph="acceptPh" placeholder="Every price has a source link"></textarea>
+      <div class="row">
+        <label class="chk grow"><input type="checkbox" id="askToggle" checked> <span data-t="askMe">The squad may ask me</span></label>
+        <button class="btn btn-ghost press" type="button" value="cancel" data-close data-t="cancel">Cancel</button>
+        <button class="btn btn-brass press" type="submit" id="sendBtn" data-t="send">Send the squad</button>
+      </div>
+      <p class="err" id="composerErr" role="alert"></p>
+    </div>
+    <div id="composerOffline" hidden>
+      <p class="lede" style="margin-bottom:0" data-t="offline">This page is playing a recorded mission. To send your own, install Legion of One (see the README), add a key, then start the server and open the address it prints:</p>
+      <pre>legion serve</pre>
+      <div class="row"><span class="grow"></span><button class="btn btn-ghost press" type="button" data-close data-t="close">Close</button></div>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="sheet glass" id="tokenDlg" aria-labelledby="tokenTitle">
+  <form method="dialog">
+    <h2 id="tokenTitle" data-t="tokenTitle">Access token</h2>
+    <p class="lede" data-t-html="tokenLede">This server is protected. Paste the value of <code>LEGION_TOKEN</code> it was started with. It stays in this browser only.</p>
+    <input class="field" id="tokenInput" type="password" autocomplete="off" aria-label="Access token" data-t-aria="tokenTitle">
+    <div class="row"><span class="grow"></span><button class="btn btn-ghost press" value="cancel" data-t="cancel">Cancel</button><button class="btn btn-brass press" value="ok" data-t="unlock">Unlock</button></div>
+  </form>
+</dialog>
+
+<noscript><p style="position:fixed;inset:auto 0 50% 0;text-align:center;color:#f3f1ea">Legion of One needs JavaScript to show the sand table.<br><span lang="zh-CN">Legion of One 需要开启 JavaScript 才能显示沙盘。</span></p></noscript>
+<script type="module" src="app.js?v=27"></script>
+</body>
+</html>

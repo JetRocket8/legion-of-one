@@ -1,0 +1,74 @@
+/* Legion of One — tokens. The only place literal colours and font families live (DESIGN.md §2, §3). */
+
+@font-face {
+  font-family: "Newsreader";
+  src: url("fonts/newsreader.woff2") format("woff2-variations"), url("fonts/newsreader.woff2") format("woff2");
+  font-weight: 200 800; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Newsreader";
+  src: url("fonts/newsreader-italic.woff2") format("woff2-variations"), url("fonts/newsreader-italic.woff2") format("woff2");
+  font-weight: 200 800; font-style: italic; font-display: swap;
+}
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url("fonts/hanken-grotesk.woff2") format("woff2-variations"), url("fonts/hanken-grotesk.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap;
+}
+
+:root {
+  --canvas: #faf9f5;
+  --surface: #f3eee3;
+  --surface-strong: #e8e0d2;
+  --hairline: #e2dacb;
+  --ink: #141413;
+  --body: #3d3d3a;
+  --muted: #6c6a64;
+  --coral: #cc785c;
+  --coral-deep: #a9583e;
+  --on-coral: #ffffff;
+  --heat: #d4402b;
+  --paper: #f4efe4;
+  --m-ink: #141413;
+  --m-paper: #f4efe4;
+  --m-tone: #b9b2a3;
+  --m-muted: #6c6a64;
+  --night: #181715;
+  --night-2: #252320;
+  --on-night: #faf9f5;
+  --on-night-muted: #a09d96;
+  --ok: #4f8f4a;
+  --warn: #b07a12;
+
+  --role-strategist: #e8a55a;
+  --role-auditor: #c64545;
+  --role-scout: #4fa89a;
+  --role-analyst: #8a9a3c;
+  --role-writer: #4a6fa5;
+  --role-engineer: #d9803a;
+  --role-other: #7b8794;
+
+  --font-display: "Newsreader", "Songti SC", "STSong", serif;
+  --font-body: "Hanken Grotesk", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+
+  --r-control: 8px;
+  --r-panel: 12px;
+  --shadow-raised: 0 2px 4px rgba(20, 20, 19, .08), 0 12px 32px rgba(20, 20, 19, .14);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px;
+  --dur-fast: 160ms; --dur: 240ms;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --canvas: #141312; --surface: #1d1c1a; --surface-strong: #2a2825; --hairline: #34312c;
+    --ink: #f4f1ea; --body: #d8d4cb; --muted: #a09d96; --paper: #efe9dc;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --canvas: #141312; --surface: #1d1c1a; --surface-strong: #2a2825; --hairline: #34312c;
+  --ink: #f4f1ea; --body: #d8d4cb; --muted: #a09d96; --paper: #efe9dc;
+  color-scheme: dark;
+}

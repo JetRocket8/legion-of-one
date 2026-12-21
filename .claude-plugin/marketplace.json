@@ -1,0 +1,14 @@
+{
+  "name": "legion-of-one",
+  "description": "Legion of One: watch your coding agent work on a live 3D sand table.",
+  "owner": {
+    "name": "Jet Rocket"
+  },
+  "plugins": [
+    {
+      "name": "legion",
+      "source": "./integrations/claude-code",
+      "description": "Every prompt becomes a mission on the Legion sand table: each tool call is a figure at work, the answer is the delivery. Also adds the Legion squad as MCP tools."
+    }
+  ]
+}
