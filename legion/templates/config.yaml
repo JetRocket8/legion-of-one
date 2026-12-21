@@ -1,0 +1,103 @@
+# Legion of One — squad configuration.
+# Copy to legion.yaml and edit. Roles are defined ONLY here: the strategist's role
+# catalog, each worker's prompt and tools, and the web view all read this file.
+#
+# Members are "provider:model-id". Free models change often — the ids below were
+# working free-tier models in Nov 2026. Run `legion check` to see who can report for duty.
+# Members missing a key are skipped automatically; one provider is enough to start.
+
+providers:
+  # Optional daily_requests: 200 — successful calls per UTC day. The dossier then shows
+  # used / limit. Omit it and there is no cap and no quota field.
+  openrouter: {preset: openrouter}      # key from OPENROUTER_API_KEY
+  gemini: {preset: gemini}              # key from GEMINI_API_KEY
+  modelscope: {preset: modelscope}      # key from MODELSCOPE_API_TOKEN (one request at a time)
+  # groq: {preset: groq}
+  # siliconflow: {preset: siliconflow}
+  # zhipu: {preset: zhipu}
+  # local: {preset: ollama}             # no key; http://127.0.0.1:11434/v1
+  # mine: {preset: custom, base_url: "https://example.com/v1", api_key_env: MY_KEY}
+
+# Plans the battle, integrates the results, revises after audit.
+strategist:
+  name: Strategist
+  avatar: strategist
+  color: "#e0a526"
+  members:
+    # A member may be a mapping with stats priors for the dossier (each 0–100:
+    # speed, reliability, research, reasoning, writing, thrift). Measured numbers
+    # from this mission replace a prior once there is a sample.
+    # - model: openrouter:particle-ai/particle-1:free
+    #   stats: {speed: 55, reliability: 70, research: 40, reasoning: 65, writing: 60, thrift: 80}
+    - modelscope:deepseek-ai/DeepSeek-V4.1-Flash-1017
+    - openrouter:particle-ai/particle-1:free
+    - modelscope:Qwen/Qwen3.8-27B
+    - openrouter:inclusionai/ling-3.2-flash:free
+
+# Checks the final answer against the acceptance criteria.
+# Members from the same model family as the strategist are skipped at run time.
+auditor:
+  name: Auditor
+  avatar: auditor
+  color: "#d64545"
+  members:
+    - modelscope:Qwen/Qwen3.8-27B
+    - openrouter:nvidia/nemotron-3.5-super-vl:free
+    - openrouter:inclusionai/ling-3.2-flash:free
+    - openrouter:baidu/ernie-5.5-flash-preview:free
+
+# Worker roles: any number, any names. The strategist assigns subtasks by role id.
+roles:
+  scout:
+    name: Scout
+    avatar: scout
+    color: "#3b82f6"
+    duty: Search the web and official sources; every fact carries its link and date.
+    tools: [web_search, fetch_page, now]
+    must_use_tools: true          # handing in without using a tool = writing from memory -> sent back
+    members:
+      - openrouter:baidu/ernie-5.5-flash-preview:free
+      - gemini:gemini-flash-lite-latest
+      - openrouter:particle-ai/particle-1:free
+      - modelscope:Qwen/Qwen3.8-27B
+  analyst:
+    name: Analyst
+    avatar: analyst
+    color: "#10b981"
+    duty: Calculate, compare, reason and weigh trade-offs.
+    tools: [calculator, now]
+    members:
+      - modelscope:Qwen/Qwen3.8-27B
+      - openrouter:nvidia/nemotron-3.5-super-vl:free
+      - openrouter:inclusionai/ling-3.2-flash:free
+  writer:
+    name: Writer
+    avatar: writer
+    color: "#a855f7"
+    duty: Write, translate and rewrite clearly for the reader.
+    tools: []
+    members:
+      - openrouter:baidu/ernie-5.5-flash-preview:free
+      - modelscope:deepseek-ai/DeepSeek-V4.1-Flash-1017
+      - openrouter:particle-ai/particle-1:free
+
+budget:
+  max_calls: 30           # model calls per mission; past this the squad degrades instead of burning quota
+  max_tool_runs: 12
+  worker_timeout_s: 120
+  max_subtasks: 6
+
+questions:
+  enabled: true
+  max: 2                  # the strategist may ask at most this many questions
+  timeout_s: 60
+  on_timeout: decide      # decide = go with the default and say so; wait = wait for you
+
+server:
+  host: 127.0.0.1
+  port: 8788
+
+data_dir: data            # mission logs: data/missions/<id>.jsonl (replayable)
+
+# plugins:                # extra tools, see examples/tools/
+#   - examples/tools/fx_rate.py

@@ -196,7 +196,7 @@ def _init(folder: Path) -> int:
     from importlib.resources import files
     folder.mkdir(parents=True, exist_ok=True)
     tpl = files("legion") / "templates"
-    for name, target in (("legion.yaml", "legion.yaml"), ("env", ".env")):
+    for name, target in (("config.yaml", "legion.yaml"), ("env", ".env")):
         dest = folder / target
         if dest.exists():
             print(f"kept   {dest} (already there)")

@@ -25,7 +25,7 @@ class InitTest(unittest.TestCase):
 
     def test_packaged_starters_match_the_repo_examples(self):
         tpl = ROOT / "legion" / "templates"
-        self.assertEqual((tpl / "legion.yaml").read_text(), (ROOT / "legion.example.yaml").read_text())
+        self.assertEqual((tpl / "config.yaml").read_text(), (ROOT / "legion.example.yaml").read_text())
         self.assertEqual((tpl / "env").read_text(), (ROOT / ".env.example").read_text())
 
 
