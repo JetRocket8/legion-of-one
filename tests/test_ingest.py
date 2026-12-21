@@ -98,15 +98,15 @@ class IngestTest(unittest.TestCase):
 
     def test_feed_lists_running_missions_for_local_pages_only(self):
         self.post(started())
-        with self.client.stream("GET", "/v1/feed", headers={"Origin": "http://127.0.0.1:63361"}) as r:
+        with self.client.stream("GET", "/v1/feed?once=1", headers={"Origin": "http://127.0.0.1:63361"}) as r:
             self.assertEqual(r.headers.get("access-control-allow-origin"), "http://127.0.0.1:63361")
             for ln in r.iter_lines():
                 if ln.startswith("data: "):
                     self.assertEqual(json.loads(ln[6:]), {"id": MID, "source": "fusion"})
                     break
-        with self.client.stream("GET", "/v1/feed", headers={"Origin": "dsh-app://app"}) as r:
+        with self.client.stream("GET", "/v1/feed?once=1", headers={"Origin": "dsh-app://app"}) as r:
             self.assertEqual(r.headers.get("access-control-allow-origin"), "dsh-app://app")
-        with self.client.stream("GET", "/v1/feed", headers={"Origin": "https://evil.example"}) as r:
+        with self.client.stream("GET", "/v1/feed?once=1", headers={"Origin": "https://evil.example"}) as r:
             self.assertIsNone(r.headers.get("access-control-allow-origin"))
 
     def test_other_host_names_are_refused(self):
@@ -128,9 +128,9 @@ class IngestTest(unittest.TestCase):
         with TestClient(app, base_url="http://127.0.0.1") as c:
             self.post(started())
             for origin in ("otherapp://app", "http://studio.local:3000"):
-                with c.stream("GET", "/v1/feed", headers={"Origin": origin}) as r:
+                with c.stream("GET", "/v1/feed?once=1", headers={"Origin": origin}) as r:
                     self.assertEqual(r.headers.get("access-control-allow-origin"), origin)
-            with c.stream("GET", "/v1/feed", headers={"Origin": "otherapp://evil"}) as r:
+            with c.stream("GET", "/v1/feed?once=1", headers={"Origin": "otherapp://evil"}) as r:
                 self.assertIsNone(r.headers.get("access-control-allow-origin"))
 
 

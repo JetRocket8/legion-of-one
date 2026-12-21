@@ -6,7 +6,7 @@
   GET  /v1/missions/{id}            status and result
   GET  /v1/roster                   who can report for duty right now
   POST /v1/ingest                   show a mission run by another program (see external.py)
-  GET  /v1/feed                     SSE: a line each time a mission starts (ids only)
+  GET  /v1/feed                     SSE: a line each time a mission starts (ids only); ?once=1 ends
   POST /v1/chat/completions         OpenAI-compatible: model "legion"; progress arrives as
                                     reasoning_content lines starting with "▸ "
 """
@@ -262,23 +262,34 @@ def create_app(rt: Runtime) -> FastAPI:
                 "watch": f"/?mission={mid}"}
 
     @app.get("/v1/feed")
-    async def follow(request: Request):
-        """Ids of missions as they start, for a page that wants to open them. Running ones first."""
+    async def follow(request: Request, once: bool = False):
+        """Ids of missions as they start, for a page that wants to open them. Running ones first.
+        `once=1` sends only the running ones and ends (for scripts)."""
         q: asyncio.Queue = asyncio.Queue()
         for m in rt.missions.values():
             if m.result is None:
                 q.put_nowait({"id": m.id, "source": getattr(m, "source", "legion")})
-        feed.append(q)
+        if not once:
+            feed.append(q)
 
         async def gen():
             try:
                 yield "retry: 3000\n\n"
+                quiet = 0.0
                 while True:
+                    if once and q.empty():
+                        return
                     try:
-                        item = await asyncio.wait_for(q.get(), timeout=15)
+                        item = await asyncio.wait_for(q.get(), timeout=1)
                     except asyncio.TimeoutError:
-                        yield ": keepalive\n\n"
+                        if await request.is_disconnected():      # the page went away: free the queue now
+                            return
+                        quiet += 1
+                        if quiet >= 15:
+                            quiet = 0.0
+                            yield ": keepalive\n\n"
                         continue
+                    quiet = 0.0
                     yield f"event: mission\ndata: {json.dumps(item)}\n\n"
             finally:
                 if q in feed:
