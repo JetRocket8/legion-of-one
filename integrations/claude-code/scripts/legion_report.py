@@ -8,10 +8,12 @@ Each run reads one hook event as JSON on stdin and posts Legion events to POST /
     PreToolUse         a step starts; the tool picks the figure (search: scout, edit/shell: engineer, ...)
     PostToolUse        the step is done (PostToolUseFailure: it failed)
     Stop               the answer is written; the mission is finished
+    Interrupt          the user stopped Codex; the mission is closed (Codex only)
     SessionEnd         anything still open is closed
 
 Only the tool name and a short label leave the agent (a file's base name, a search pattern, a
-shell command's own description; never the command itself or file contents), and only to the
+shell command's own description or a fixed phrase such as "Read files"; never the command
+itself or file contents), and only to the
 Legion server on this machine. The script never prints, never blocks the agent for long, and
 exits 0 even when Legion is not running.
 
@@ -24,6 +26,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import sys
 import time
 import urllib.error
@@ -47,7 +50,42 @@ ENGINEER = ("bash", "shell", "exec", "write", "edit", "patch", "notebook", "appl
 FAMILY = {"claude-code": ("anthropic", "Claude"), "codex": ("openai", "GPT")}
 
 
-def role_of(tool: str) -> str:
+# Codex does nearly everything through the shell and does not describe its commands, so a command is
+# sorted into one of a few fixed phrases. The phrase is sent, never any part of the command.
+LOOK = {"cat", "head", "tail", "less", "nl", "wc", "ls", "tree", "stat", "file", "pwd", "du", "sort", "uniq", "cut", "sed", "cd"}
+SEEK = {"rg", "grep", "find", "fd"}
+GIT_LOOK = {"status", "log", "diff", "show", "blame", "ls-files", "grep"}
+TESTS = re.compile(r"\b(pytest|unittest|jest|vitest|rspec|phpunit|tox|ctest)\b|\b(npm|pnpm|yarn|bun|cargo|go|make|mvn|gradle|dotnet|swift)\s+(run\s+)?test\b")
+PATCHED = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", re.M)
+
+
+def shell_step(command: str) -> tuple[str, str]:
+    """(role, phrase) for a shell command that came without a description."""
+    looking = seeking = False
+    if not re.search(r"[<>`]|\$\(", re.sub(r"2>&1|2>\s*/dev/null", "", command)):
+        for part in re.split(r"&&|\|\||[;|\n]", command):
+            words = part.split()
+            if not words:
+                continue
+            prog, args = os.path.basename(words[0]), words[1:]
+            writes = (prog == "sed" and any(a.startswith(("-i", "--in-place")) for a in args)
+                      or prog in ("find", "fd") and any(a in ("-delete", "-exec", "-execdir", "-ok", "-x", "-X", "--exec", "--exec-batch") for a in args))
+            if writes or not (prog in LOOK or prog in SEEK or prog == "git" and args[:1] and args[0] in GIT_LOOK):
+                looking = False
+                break
+            looking, seeking = True, seeking or prog in SEEK
+    if looking:
+        return "scout", "Search files" if seeking else "Read files"
+    return "engineer", "Run tests" if TESTS.search(command) else "Run a command"
+
+
+def bare_shell(tool: str, inp: dict) -> bool:
+    return tool == "Bash" and isinstance(inp.get("command"), str) and not isinstance(inp.get("description"), str)
+
+
+def role_of(tool: str, inp: dict | None = None) -> str:
+    if inp and bare_shell(tool, inp):
+        return shell_step(inp["command"])[0]
     t = tool.lower().split("__")[-1]
     if any(k in t for k in PLAN):
         return "strategist"
@@ -61,6 +99,12 @@ def role_of(tool: str) -> str:
 def label(tool: str, inp: dict) -> str:
     """The tool's name and a short, harmless hint of what it is doing."""
     hint = ""
+    if bare_shell(tool, inp):
+        return f"Bash: {shell_step(inp['command'])[1]}"
+    if tool == "apply_patch" and isinstance(inp.get("command"), str):
+        files = [Path(f.strip()).name for f in PATCHED.findall(inp["command"])]
+        more = f" and {len(files) - 1} more" if len(files) > 1 else ""
+        return f"apply_patch: {files[0]}{more}"[:80] if files else "apply_patch"
     for k in ("file_path", "path", "notebook_path"):
         if isinstance(inp.get(k), str):
             hint = Path(inp[k]).name
@@ -123,7 +167,7 @@ class Turn:
 
     def assigned(self, key: str, tool: str, inp: dict) -> dict:
         self.st["step"] += 1
-        step = {"n": self.st["step"], "role": role_of(tool), "t0": time.time()}
+        step = {"n": self.st["step"], "role": role_of(tool, inp), "t0": time.time()}
         self.st["open"][key] = step
         self.send({"type": "subtask.assigned", "actor": self.actor(step["role"]),
                    "data": {"subtask": step["n"], "goal": label(tool, inp)}})
@@ -144,7 +188,7 @@ class Turn:
 
     def finish(self, status: str, text: str) -> None:
         for key in list(self.st["open"]):
-            self.done(key, "", {})
+            self.done(key, "", {}, failed=None if status == "accomplished" else "interrupted")
         if text:
             self.st["step"] += 1
             w = self.actor("writer")
@@ -178,7 +222,7 @@ def handle(source: str, ev: dict, st: dict) -> None:
             t.done(key, tool, inp, chars=len(json.dumps(ev.get("tool_response"), default=str)) if ev.get("tool_response") is not None else 0)
         else:
             t.done(key, tool, inp, failed=str(ev.get("error") or "failed"))
-    elif name in ("Stop", "SessionEnd") and st.get("mid"):
+    elif name in ("Stop", "Interrupt", "SessionEnd") and st.get("mid"):
         t.finish("accomplished" if name == "Stop" else "delivered_with_gaps", str(ev.get("last_assistant_message") or ""))
 
 

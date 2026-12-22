@@ -27,7 +27,8 @@ and the final answer is the delivery. The plugin also adds Legion's own squad as
 
 Only to the Legion server on your own machine: your prompt (as the mission's title), each tool's
 name with a short label (a file's base name, a search pattern, or the description Claude gave a
-shell command; never the command itself or any file contents), and Claude's final answer. Set
+shell command, or a fixed phrase such as "Read files" when there is none; never the command itself
+or any file contents), and Claude's final answer. Set
 `LEGION_HOOKS=0` to turn reporting off, `LEGION_URL` for another address and `LEGION_TOKEN` if
 the server has one. The hooks never block Claude: tool events are sent in the background, and the
 script exits quietly when Legion is not running.

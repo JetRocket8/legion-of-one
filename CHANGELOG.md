@@ -3,6 +3,17 @@
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Codex CLI: the setup guide now covers trusting the hooks (Codex skips them until you do) and
+  closing a mission when you interrupt Codex or quit.
+
+### Changed
+- Codex CLI, tested with version 0.179.0: reading and searching through the shell shows as scout
+  work, steps say what kind of command ran, patches name the file. Commands themselves are still
+  never sent.
+
 ## [0.1.1] - 2026-12-22
 
 ### Fixed

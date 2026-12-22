@@ -43,6 +43,41 @@ class ReporterTest(unittest.TestCase):
                  "Edit": "engineer", "TodoWrite": "strategist", "update_plan": "strategist", "mcp__x__thing": "analyst"}
         self.assertEqual({t: R.role_of(t) for t in cases}, cases)
 
+    def test_undescribed_shell_commands_become_fixed_phrases(self):
+        cases = {
+            "cat shop.py tests/*.py": ("scout", "Read files"),
+            "sed -n '1,80p' a.py && git diff": ("scout", "Read files"),
+            "rg -n token src | head -20": ("scout", "Search files"),
+            "ls missing 2>/dev/null; pwd": ("scout", "Read files"),
+            "sed -i.bak 's/a/b/' a.py": ("engineer", "Run a command"),
+            "cat a > b": ("engineer", "Run a command"),
+            "cat $(rm -rf x)": ("engineer", "Run a command"),
+            "find . -name x -delete": ("engineer", "Run a command"),
+            "cat a.py; rm a.py": ("engineer", "Run a command"),
+            "TOKEN=abc python3 -m unittest discover -s tests": ("engineer", "Run tests"),
+            "npm run test": ("engineer", "Run tests"),
+            "": ("engineer", "Run a command"),
+        }
+        self.assertEqual({c: R.shell_step(c) for c in cases}, cases)
+        self.assertEqual(R.label("Bash", {"command": "TOKEN=abc cat secret.txt"}), "Bash: Run a command")
+
+    def test_codex_events(self):
+        """The shapes Codex CLI 0.179 really sends."""
+        st, ev = {}, lambda name, **kw: R.handle("codex", {"session_id": "s", "turn_id": "t", "model": "gpt-x", "hook_event_name": name, **kw}, st)
+        patch = "*** Begin Patch\n*** Update File: /a/b/shop.py\n@@\n-secret_old\n+secret_new\n*** Add File: tests/__init__.py\n*** End Patch"
+        ev("UserPromptSubmit", prompt="fix it")
+        for i, (tool, inp) in enumerate([("Bash", {"command": "cat shop.py"}), ("apply_patch", {"command": patch})]):
+            ev("PreToolUse", tool_name=tool, tool_use_id=str(i), tool_input=inp)
+            ev("PostToolUse", tool_name=tool, tool_use_id=str(i), tool_input=inp, tool_response="ok")
+        ev("PreToolUse", tool_name="Bash", tool_use_id="9", tool_input={"command": "make secret"})
+        ev("Interrupt")
+        steps = [(e["actor"]["role"], e["data"]["goal"]) for e in self.sent if e["type"] == "subtask.assigned"]
+        self.assertEqual(steps, [("scout", "Bash: Read files"), ("engineer", "apply_patch: shop.py and 1 more"),
+                                 ("engineer", "Bash: Run a command")])
+        self.assertEqual([e["data"]["reason"] for e in self.sent if e["type"] == "subtask.failed"], ["interrupted"])
+        self.assertNotIn("secret", json.dumps(self.sent))
+        self.assertEqual(self.sent[-1]["data"]["status"], "delivered_with_gaps")
+
     def test_a_new_prompt_closes_an_unfinished_one(self):
         st = {}
         self.ev(st, "UserPromptSubmit", prompt="one")

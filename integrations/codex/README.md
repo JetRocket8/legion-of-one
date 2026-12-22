@@ -40,10 +40,30 @@ async = true
 type = "command"
 command = "python3 /path/to/legion-of-one/integrations/claude-code/scripts/legion_report.py codex"
 timeout = 5
+
+[[hooks.Interrupt]]
+[[hooks.Interrupt.hooks]]
+type = "command"
+command = "python3 /path/to/legion-of-one/integrations/claude-code/scripts/legion_report.py codex"
+timeout = 3
+
+[[hooks.SessionEnd]]
+[[hooks.SessionEnd.hooks]]
+type = "command"
+command = "python3 /path/to/legion-of-one/integrations/claude-code/scripts/legion_report.py codex"
+timeout = 3
 ```
+
+**Trust the hooks.** Codex skips new hooks until you approve them. Start `codex`; when it says hooks
+need review, check that the commands are the ones above and choose to trust them. You can also type
+`/hooks` at any time and press `t`. Codex asks again if you change a hook's definition.
 
 Then open <http://127.0.0.1:8788/?follow=codex>. What is sent, and to where, is described in
 [the Claude Code plugin's README](../claude-code/README.md#what-leaves-claude-code): the same rules apply.
+
+Tested with Codex CLI 0.179.0 (hooks trusted in Codex, tasks run with `codex exec`). Two limits come
+from Codex: its built-in web search does not trigger hooks, so those searches do not appear, and a
+shell command that fails is reported like one that succeeds.
 
 ## Send work to the squad
 
