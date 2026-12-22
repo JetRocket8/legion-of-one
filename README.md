@@ -7,7 +7,7 @@
 result against acceptance criteria and sends it back if it falls short. You watch every step live
 on a 3D sand table. It runs on free tiers with your own keys.
 
-![The sand table: scouts on the mountain, analysts aboard the ship, the strategist's HQ on the plain, key moments as cards on the right](https://raw.githubusercontent.com/JetRocket8/legion-of-one/main/docs/images/hero.jpg)
+![A recorded mission on the sand table: a scout is knocked out and another steps in, results travel by courier, the auditor sends the draft back, and the squad delivers with one gap noted](https://raw.githubusercontent.com/JetRocket8/legion-of-one/main/docs/images/demo.gif)
 
 Use it from the command line, over HTTP, as an OpenAI-compatible model, or as an **MCP server**
 inside Claude, Cursor and other agents.
@@ -65,6 +65,8 @@ The squad works on a diorama with three theatres: scouts and engineers on ledges
 mountains, analysts aboard a warship, the strategist and writers on the plain. Work travels between
 posts by courier. Questions, knock-outs, deliveries, the audit verdict and the finish become cards
 on the right, each tied to the soldier it is about.
+
+![A writer on the plain hands in: the card is tied to the soldier, earlier moments stack on the right](https://raw.githubusercontent.com/JetRocket8/legion-of-one/main/docs/images/hero.jpg)
 
 - Click a card to fly to its soldier. Click a soldier twice, or pick one under **Squad**, for its
   dossier: a radar of six measured stats, tokens, tool runs and what it is doing now.

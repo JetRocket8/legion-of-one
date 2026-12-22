@@ -6,7 +6,7 @@
 再由另一个家族的审计官按验收标准检查结果，不合格就退回修改。每一步都在三维沙盘上实时上演。
 用你自己的 key，免费额度就能跑。
 
-![沙盘：侦察兵在雪山上，分析员在军舰上，军师的指挥部在平原，右侧是关键时刻卡片](https://raw.githubusercontent.com/JetRocket8/legion-of-one/main/docs/images/hero.jpg)
+![沙盘上的一次任务录像：侦察兵被击倒，另一位顶上，传令兵送交成果，审计官退回初稿，最后交付并注明一处缺口](https://raw.githubusercontent.com/JetRocket8/legion-of-one/main/docs/images/demo.gif)
 
 可以在命令行里用，用 HTTP 调，当成兼容 OpenAI 的模型接入，也可以作为 **MCP 服务**接进 Claude、Cursor 等智能体。
 
@@ -52,6 +52,8 @@ legion doctor              # 检查配置、服务、后台常驻和 DeepSeek Ha
 
 小队在一座有三个战区的沙盘上干活：侦察兵和工程兵在雪山的岩台上，分析员在军舰上，军师和写手在平原。
 工作成果由传令兵在各哨所之间传递。提问、被击倒、交卷、审计结论和收队会变成右侧的卡片，每张卡片都连着它说的那个士兵。
+
+![写手在平原上交卷：卡片连着那个士兵，之前的关键时刻叠在右侧](https://raw.githubusercontent.com/JetRocket8/legion-of-one/main/docs/images/hero.jpg)
 
 - 点卡片，镜头飞到那个士兵。点同一个士兵两次，或在 **Squad** 里选人，打开档案：六项实测能力雷达图、token、工具次数和他此刻在做什么。
 - 左侧导轨打开 **Missions**、**Plan**（任务有计划时才出现）、**Result**、**Squad**。点底部那行实况说明，展开完整的 **Timeline**。

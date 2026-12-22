@@ -5,6 +5,8 @@
  */
 
 export const CJK = /[㐀-鿿]/;
+/** An audit that sends nothing back can still leave a must-fix gap or an unmet criterion. */
+const auditOpen = (d) => Boolean(d.high) || (d.criteria || []).some((c) => !c.met);
 const forced = (() => { try { const p = new URLSearchParams(location.search).get("lang"); return p === "zh" || p === "en" ? p : null; } catch (e) { return null; } })();
 const browser = () => (/^zh/i.test(navigator.language || "") ? "zh" : "en");
 
@@ -90,7 +92,7 @@ const EN = {
     "integrate.started": (R) => `${R} is putting it together`,
     "integrate.done": () => "The draft goes to audit",
     "audit.started": (R, d) => `${R} checks the draft${d.round > 1 ? `, round ${d.round}` : ""}`,
-    "audit.verdict": (R, d) => (d.sends_back ? `Sent back with ${d.high || 0} serious and ${d.low || 0} minor gaps` : "The audit passed"),
+    "audit.verdict": (R, d) => (d.sends_back ? `Sent back with ${d.high || 0} serious and ${d.low || 0} minor gaps` : auditOpen(d) ? "The audit closed with gaps open" : "The audit passed"),
     "revise.started": (R, d) => `${R} fixes ${d.problems} problems`,
     "revise.done": () => "Revision ready",
     "budget.exhausted": (R, d) => `The call budget of ${d.max_calls} is used up`,
@@ -188,7 +190,7 @@ const ZH = {
     "integrate.started": (R) => `${w(R)}正在汇总成稿`,
     "integrate.done": () => "初稿送审",
     "audit.started": (R, d) => `${w(R)}审阅初稿${d.round > 1 ? `，第 ${d.round} 轮` : ""}`,
-    "audit.verdict": (R, d) => (d.sends_back ? `退回：${d.high || 0} 处严重缺口，${d.low || 0} 处小问题` : "审计通过"),
+    "audit.verdict": (R, d) => (d.sends_back ? `退回：${d.high || 0} 处严重缺口，${d.low || 0} 处小问题` : auditOpen(d) ? "审计结束，仍有缺口" : "审计通过"),
     "revise.started": (R, d) => `${w(R)}修改 ${d.problems} 处问题`,
     "revise.done": () => "修订稿就绪",
     "budget.exhausted": (R, d) => `${d.max_calls} 次调用的预算已用完`,

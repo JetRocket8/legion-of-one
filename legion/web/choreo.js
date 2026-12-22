@@ -3,7 +3,7 @@
  * Pure staging: figures walk, work, fall and salute; couriers ride work between posts.
  * apply(ev, live): live events animate; replayed ones (a seek) land in their end state at once.
  */
-import { zh } from "./i18n.js?v=3";
+import { zh } from "./i18n.js?v=4";
 
 export function createChoreo(table, { roleHex }) {
   let jobs = [];            // { at, fn, f, token }  delayed steps, cancelled when the figure is re-armed

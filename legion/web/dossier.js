@@ -1,7 +1,7 @@
 /* Legion of One — the dossier: one figure's profile on a frosted sheet. DESIGN.md §6.
  * Every number comes from the mission's events. Unknown stays unknown ("—"), never guessed.
  */
-import { L, goalText } from "./i18n.js?v=3";
+import { L, goalText } from "./i18n.js?v=4";
 
 const AXES = [["speed"], ["reliability"], ["research"], ["reasoning"], ["writing"], ["thrift"]];
 const axisName = (k) => L().axes[k];

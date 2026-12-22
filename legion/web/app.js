@@ -5,9 +5,9 @@
  * still reads as a story; the clock on screen always shows real mission time.
  */
 import { createTable } from "./table3d.js?v=23";
-import { createChoreo } from "./choreo.js?v=4";
-import { computeStats, renderDossier, figureId } from "./dossier.js?v=16";
-import { lang, forcedLang, chooseLang, setLang, applyStatic, L, nameOf, roleWord, goalText } from "./i18n.js?v=3";
+import { createChoreo } from "./choreo.js?v=5";
+import { computeStats, renderDossier, figureId } from "./dossier.js?v=17";
+import { lang, forcedLang, chooseLang, setLang, applyStatic, L, nameOf, roleWord, goalText } from "./i18n.js?v=4";
 
 const $ = (id) => document.getElementById(id);
 const css = getComputedStyle(document.documentElement);
@@ -63,7 +63,7 @@ const KEY = {
   "audit.verdict": (e) => {
     const C = L().card, c = e.data.criteria || [], all = c.length > 0 && c.every((x) => x.met);
     const word = e.data.sends_back ? C.sentBack : all && !e.data.high ? C.passed : C.gaps;
-    return { pose: "slam", word, heat: e.data.sends_back, line: e.data.sends_back ? C.gapsLine(e.data) : all ? C.allHold : C.someHold(c.filter((x) => x.met).length, c.length) };
+    return { pose: "slam", word, heat: e.data.sends_back, line: e.data.sends_back || (all && e.data.high) ? C.gapsLine(e.data) : all ? C.allHold : C.someHold(c.filter((x) => x.met).length, c.length) };
   },
   "mission.finished": (e) => ({ pose: "salute", word: status(e.data.status) || L().card.finished, heat: e.data.status === "failed",
     line: L().card.finishedLine(e.data, critText(e.data, "plain")) }),
