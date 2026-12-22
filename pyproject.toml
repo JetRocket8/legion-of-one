@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "legion-of-one"
-version = "0.1.0"
+version = "0.1.1"
 description = "An AI squad behind one API: different models plan, split the work, audit each other and deliver, live on a 3D sand table. CLI, HTTP, OpenAI-compatible and MCP."
 readme = "README.md"
 license = "MIT"
