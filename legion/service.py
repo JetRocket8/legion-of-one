@@ -23,7 +23,9 @@ from pathlib import Path
 LABEL = "io.github.legion-of-one"
 GUARD = LABEL + ".dsh-guard"
 PLUGIN = "dsh-legion"
-PLUGIN_STORE = ".pnpm"      # pnpm keeps npm packages here and links to them
+PLUGIN_STORE = ".pnpm"      # pnpm keeps downloaded packages here and links to them
+# The plugin is not on npm, so a bare version could fetch a stranger's package of the same name.
+PLUGIN_SOURCE = "github:JetRocket8/legion-of-one#path:/integrations/deepseek-harness"
 PLUGIN_DIR = Path(__file__).resolve().parent.parent / "integrations" / "deepseek-harness"
 DSH_PROFILES = Path.home() / ".dsh" / "profiles"
 
@@ -58,9 +60,9 @@ def dsh_wants(profile: Path) -> bool:
 def dsh_fix(profile: Path, plugin_dir: Path = PLUGIN_DIR) -> list[str]:
     """Put back what is missing. Returns what was changed (empty when nothing was).
 
-    The plugin comes from npm or from this source checkout. An installed copy is put back at its own
-    version; the checkout is linked only where there is one. With neither, there is nothing to put
-    back (the plugin was removed on purpose), and a link to a missing folder would break the profile.
+    The plugin comes from GitHub or from this source checkout. A downloaded copy is put back with its
+    GitHub address; the checkout is linked only where there is one. With neither, there is nothing to
+    put back (the plugin was removed on purpose), and a link to a missing folder would break the profile.
     """
     s = dsh_status(profile)
     if not s["readable"]:
@@ -69,10 +71,7 @@ def dsh_fix(profile: Path, plugin_dir: Path = PLUGIN_DIR) -> list[str]:
     folder = profile / "node_modules" / PLUGIN
     spec = f"link:{plugin_dir}" if checkout else ""
     if s["installed"] and (not folder.is_symlink() or PLUGIN_STORE in folder.resolve().parts):
-        try:
-            spec = "^" + json.loads((folder / "package.json").read_text(encoding="utf-8"))["version"]
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
+        spec = PLUGIN_SOURCE
     if not s["dep"] and not spec:
         return []
     done: list[str] = []

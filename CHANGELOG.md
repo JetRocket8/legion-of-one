@@ -8,10 +8,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Codex CLI: the setup guide now covers trusting the hooks (Codex skips them until you do) and
   closing a mission when you interrupt Codex or quit.
-- DeepSeek Harness: `legion doctor --fix` and the update guard keep the version of a plugin installed
-  from npm, and no longer write a link to a folder that a pip install does not have.
+- DeepSeek Harness: `legion doctor --fix` and the update guard put a plugin installed from
+  GitHub back with its GitHub address, and no longer write a link to a folder that a pip install does not have.
 
 ### Changed
+- DeepSeek Harness: the plugin installs straight from GitHub with one command.
 - Codex CLI, tested with version 0.179.0: reading and searching through the shell shows as scout
   work, steps say what kind of command ran, patches name the file. Commands themselves are still
   never sent.

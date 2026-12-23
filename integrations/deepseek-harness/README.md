@@ -15,11 +15,12 @@ switches to the newest run. You can also open it yourself: **+** in the sidebar,
 does not install for you. Without it, nothing appears. Add both:
 
 ```bash
-dsh plugin --profile web add dsh-better-sidebar dsh-legion
+dsh plugin --profile web add dsh-better-sidebar "github:JetRocket8/legion-of-one#path:/integrations/deepseek-harness"
 ```
 
-Use the name of your own profile in place of `web`; the desktop app's is `desktop`. In the app, you
-can add the same two packages on the Plugins page instead. Then restart Harness.
+Use the name of your own profile in place of `web`; the desktop app's is `desktop`. Then restart
+Harness. The plugin installs from this repository, so your computer needs git. It is not on npm: keep
+the full address.
 
 **2. The Legion server** (Python 3.10 or newer), which the plugin reads from at
 http://127.0.0.1:8788:
@@ -38,7 +39,7 @@ Watching other agents needs no API key. To send work to Legion's own squad, put 
 through [`POST /v1/ingest`](https://github.com/JetRocket8/legion-of-one#readme). Harness's own
 conversations are not reported by this plugin.
 
-安装：上面第一条命令要同时装两个包，只装 `dsh-legion` 不会显示任何内容；再启动 Legion 服务。只观看其他 agent 干活不需要 API key。
+安装：上面第一条命令要同时装两个包，只装 `dsh-legion` 不会显示任何内容；插件直接从 GitHub 安装，没有发布到 npm，所以电脑上要有 git，地址要写完整；再启动 Legion 服务。只观看其他 agent 干活不需要 API key。
 
 ### From a source checkout
 

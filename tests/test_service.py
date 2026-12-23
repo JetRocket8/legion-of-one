@@ -44,16 +44,23 @@ class HarnessPluginTest(unittest.TestCase):
         self.assertTrue(service.dsh_wants(p))
         self.assertEqual(service.dsh_fix(p, self.plugin), ["dependency", "link"])
 
-    def test_a_plugin_from_npm_keeps_its_version(self):
+    def test_a_downloaded_plugin_is_put_back_from_github(self):
         p = profile(self.root)
-        copy = p / "node_modules" / ".pnpm" / "dsh-legion@0.1.0" / "node_modules" / "dsh-legion"
+        copy = p / "node_modules" / ".pnpm" / "dsh-legion@https+++codeload" / "node_modules" / "dsh-legion"
         copy.mkdir(parents=True)
         (copy / "package.json").write_text('{"name": "dsh-legion", "version": "0.1.0"}')
         (p / "node_modules" / "dsh-legion").symlink_to(copy)
         for plugin in (self.plugin, self.root / "no-checkout"):
             (p / "package.json").write_text(json.dumps({"dependencies": {}, "dsh": {"profile": {"bundles": []}}}))
             self.assertEqual(service.dsh_fix(p, plugin), ["dependency", "bundle"])
-            self.assertEqual(json.loads((p / "package.json").read_text())["dependencies"], {"dsh-legion": "^0.1.0"})
+            self.assertEqual(json.loads((p / "package.json").read_text())["dependencies"], {"dsh-legion": service.PLUGIN_SOURCE})
+
+    def test_the_plugin_source_is_this_repository(self):
+        pkg = json.loads((service.PLUGIN_DIR / "package.json").read_text(encoding="utf-8"))
+        repo = pkg["repository"]
+        owner_repo = repo["url"].removeprefix("git+https://github.com/").removesuffix(".git")
+        self.assertEqual(service.PLUGIN_SOURCE, f"github:{owner_repo}#path:/{repo['directory']}")
+        self.assertEqual(pkg["name"], service.PLUGIN)
 
     def test_without_a_checkout_a_removed_plugin_stays_removed(self):
         p = profile(self.root)
