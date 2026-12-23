@@ -44,6 +44,23 @@ class HarnessPluginTest(unittest.TestCase):
         self.assertTrue(service.dsh_wants(p))
         self.assertEqual(service.dsh_fix(p, self.plugin), ["dependency", "link"])
 
+    def test_a_plugin_from_npm_keeps_its_version(self):
+        p = profile(self.root)
+        copy = p / "node_modules" / ".pnpm" / "dsh-legion@0.1.0" / "node_modules" / "dsh-legion"
+        copy.mkdir(parents=True)
+        (copy / "package.json").write_text('{"name": "dsh-legion", "version": "0.1.0"}')
+        (p / "node_modules" / "dsh-legion").symlink_to(copy)
+        for plugin in (self.plugin, self.root / "no-checkout"):
+            (p / "package.json").write_text(json.dumps({"dependencies": {}, "dsh": {"profile": {"bundles": []}}}))
+            self.assertEqual(service.dsh_fix(p, plugin), ["dependency", "bundle"])
+            self.assertEqual(json.loads((p / "package.json").read_text())["dependencies"], {"dsh-legion": "^0.1.0"})
+
+    def test_without_a_checkout_a_removed_plugin_stays_removed(self):
+        p = profile(self.root)
+        before = (p / "package.json").read_text()
+        self.assertEqual(service.dsh_fix(p, self.root / "no-checkout"), [])
+        self.assertEqual((p / "package.json").read_text(), before)
+
     def test_the_service_runs_this_python_and_this_config(self):
         cfg = self.root / "legion.yaml"
         d = service.launchd_plist(cfg, 8788)

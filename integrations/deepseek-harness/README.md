@@ -1,13 +1,46 @@
 # dsh-legion
 
+![The Legion sand table](https://raw.githubusercontent.com/JetRocket8/legion-of-one/main/docs/images/hero.jpg)
+
 A DeepSeek Harness plugin. When a program that reports to Legion (a model gateway, a coding
 agent's hooks) starts a run, the live sand table opens in the right sidebar. A page already open
 switches to the newest run. You can also open it yourself: **+** in the sidebar, then **Legion**.
 
-Needs [dsh-better-sidebar](https://www.npmjs.com/package/dsh-better-sidebar) 0.26 or newer, and a
-Legion server at http://127.0.0.1:8788 (`legion serve`).
+在 DeepSeek Harness 右侧栏实时显示 agent 的工作过程：任务一开始，3D 沙盘自动弹出。
 
 ## Install
+
+**1. The plugin.** It draws its page through
+[dsh-better-sidebar](https://www.npmjs.com/package/dsh-better-sidebar) (0.26 or newer), which Harness
+does not install for you. Without it, nothing appears. Add both:
+
+```bash
+dsh plugin --profile web add dsh-better-sidebar dsh-legion
+```
+
+Use the name of your own profile in place of `web`; the desktop app's is `desktop`. In the app, you
+can add the same two packages on the Plugins page instead. Then restart Harness.
+
+**2. The Legion server** (Python 3.10 or newer), which the plugin reads from at
+http://127.0.0.1:8788:
+
+```bash
+pipx install legion-of-one
+legion init my-legion && cd my-legion
+legion serve
+```
+
+Watching other agents needs no API key. To send work to Legion's own squad, put a key in `.env`.
+
+**3. Something to watch.** Connect a program that reports to Legion:
+[Claude Code](https://github.com/JetRocket8/legion-of-one/tree/main/integrations/claude-code),
+[Codex CLI](https://github.com/JetRocket8/legion-of-one/tree/main/integrations/codex), or your own
+through [`POST /v1/ingest`](https://github.com/JetRocket8/legion-of-one#readme). Harness's own
+conversations are not reported by this plugin.
+
+安装：上面第一条命令要同时装两个包，只装 `dsh-legion` 不会显示任何内容；再启动 Legion 服务。只观看其他 agent 干活不需要 API key。
+
+### From a source checkout
 
 From the profile folder (for example `~/.dsh/profiles/desktop`):
 

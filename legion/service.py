@@ -23,6 +23,7 @@ from pathlib import Path
 LABEL = "io.github.legion-of-one"
 GUARD = LABEL + ".dsh-guard"
 PLUGIN = "dsh-legion"
+PLUGIN_STORE = ".pnpm"      # pnpm keeps npm packages here and links to them
 PLUGIN_DIR = Path(__file__).resolve().parent.parent / "integrations" / "deepseek-harness"
 DSH_PROFILES = Path.home() / ".dsh" / "profiles"
 
@@ -55,9 +56,24 @@ def dsh_wants(profile: Path) -> bool:
 
 
 def dsh_fix(profile: Path, plugin_dir: Path = PLUGIN_DIR) -> list[str]:
-    """Put back what is missing. Returns what was changed (empty when nothing was)."""
+    """Put back what is missing. Returns what was changed (empty when nothing was).
+
+    The plugin comes from npm or from this source checkout. An installed copy is put back at its own
+    version; the checkout is linked only where there is one. With neither, there is nothing to put
+    back (the plugin was removed on purpose), and a link to a missing folder would break the profile.
+    """
     s = dsh_status(profile)
     if not s["readable"]:
+        return []
+    checkout = (plugin_dir / "package.json").is_file()
+    folder = profile / "node_modules" / PLUGIN
+    spec = f"link:{plugin_dir}" if checkout else ""
+    if s["installed"] and (not folder.is_symlink() or PLUGIN_STORE in folder.resolve().parts):
+        try:
+            spec = "^" + json.loads((folder / "package.json").read_text(encoding="utf-8"))["version"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    if not s["dep"] and not spec:
         return []
     done: list[str] = []
     if not (s["dep"] and s["bundle"]):
@@ -67,7 +83,7 @@ def dsh_fix(profile: Path, plugin_dir: Path = PLUGIN_DIR) -> list[str]:
         (profile / f"package.json.bak-legion-{time.strftime('%Y%m%d-%H%M%S')}").write_text(raw, encoding="utf-8")
         if not s["dep"]:
             deps = pkg.setdefault("dependencies", {})
-            deps[PLUGIN] = f"link:{plugin_dir}"
+            deps[PLUGIN] = spec
             pkg["dependencies"] = dict(sorted(deps.items()))
             done.append("dependency")
         if not s["bundle"]:
@@ -76,8 +92,10 @@ def dsh_fix(profile: Path, plugin_dir: Path = PLUGIN_DIR) -> list[str]:
             bundles.insert(at, PLUGIN)
             done.append("bundle")
         path.write_text(json.dumps(pkg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    if not s["installed"] and (plugin_dir / "package.json").is_file():
-        link = profile / "node_modules" / PLUGIN
+    linked = str((json.loads((profile / "package.json").read_text(encoding="utf-8")).get("dependencies") or {})
+                 .get(PLUGIN, "")).startswith("link:")
+    if not s["installed"] and checkout and linked:
+        link = folder
         link.parent.mkdir(parents=True, exist_ok=True)
         if link.is_symlink() or link.exists():
             link.unlink()
