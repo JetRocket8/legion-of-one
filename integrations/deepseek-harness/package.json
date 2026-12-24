@@ -1,7 +1,7 @@
 {
   "name": "dsh-legion",
-  "version": "0.1.0",
-  "description": "Watch agents work on a live 3D sand table in the DeepSeek Harness sidebar. Install together with dsh-better-sidebar.",
+  "version": "0.2.0",
+  "description": "Watch agents work on a live 3D sand table in the DeepSeek Harness right sidebar.",
   "license": "MIT",
   "homepage": "https://github.com/JetRocket8/legion-of-one/tree/main/integrations/deepseek-harness",
   "repository": {
@@ -32,19 +32,16 @@
     "dsh-plugin",
     "deepseek-harness",
     "plugin",
-    "dsh-better-sidebar",
     "legion-of-one"
   ],
-  "peerDependencies": {
-    "dsh-better-sidebar": ">=0.26.0"
-  },
   "dsh": {
     "bundle": {
       "patch": "cordis.patch.yml"
     },
     "client": {
       "inject": [
-        "dsh-better-sidebar"
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
       ],
       "platform": "web"
     }

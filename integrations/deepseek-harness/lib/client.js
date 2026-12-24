@@ -10,8 +10,8 @@ window.__ModuleLoader__.load({
 		/**
 		 * dsh-legion, browser half.
 		 *
-		 * Registers a "Legion" page in the right sidebar (through dsh-better-sidebar) that shows
-		 * the Legion of One sand table, and listens to Legion's feed. When a program that reports
+		 * Registers a "Legion" page in Harness's own right sidebar that shows the Legion of One
+		 * sand table, and listens to Legion's feed. When a program that reports
 		 * to Legion (a model gateway, a coding agent's hooks) starts a run, the feed names the new
 		 * mission and this plugin opens the page. The page itself (?follow=...) shows the newest
 		 * mission and switches to each new one, so an open page never reloads.
@@ -20,6 +20,7 @@ window.__ModuleLoader__.load({
 		 * app's developer console: localStorage.setItem("dsh-legion:url", "http://127.0.0.1:8789")
 		 */
 		const TAB = "legion:table";
+		const ID = "dsh-legion/table";
 		/**
 		 * Which missions open the page: every source by default. To follow one source only, run
 		 * this once in the app's developer console: localStorage.setItem("dsh-legion:follow", "my-gateway")
@@ -38,6 +39,14 @@ window.__ModuleLoader__.load({
 				if (v && /^https?:\/\/[^\s]+$/.test(v)) return v.replace(/\/+$/, "");
 			} catch (_e) {}
 			return "http://127.0.0.1:8788";
+		}
+
+		function chinese() {
+			try {
+				return /^zh/i.test(window.navigator.language || "");
+			} catch (_e) {
+				return false;
+			}
 		}
 
 		/** The one page every Legion tab shows: embedded, following the chosen missions. */
@@ -65,9 +74,9 @@ window.__ModuleLoader__.load({
 			},
 		};
 
-		function Icon(size) {
+		function Icon({ size = 16, className }) {
 			return jsxs("svg", {
-				width: size, height: size, viewBox: "0 0 16 16", fill: "none",
+				className, width: size, height: size, viewBox: "0 0 16 16", fill: "none",
 				stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round", strokeLinejoin: "round",
 				"aria-hidden": true,
 				children: [
@@ -102,10 +111,9 @@ window.__ModuleLoader__.load({
 			react.useEffect(() => {
 				if (loaded && live === true) setHadPage(true);
 			}, [loaded, live]);
-			let zh = false;
+			const zh = chinese();
 			let still = false;
 			try {
-				zh = /^zh/i.test(window.navigator.language || "");
 				still = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 			} catch (_e) {}
 			const ink = "#ece5d3";
@@ -121,7 +129,7 @@ window.__ModuleLoader__.load({
 					role: "status",
 					style: center,
 					children: [
-						jsx("div", { style: { color: brass, opacity: 0.85, lineHeight: 0 }, children: Icon(22) }),
+						jsx("div", { style: { color: brass, opacity: 0.85, lineHeight: 0 }, children: jsx(Icon, { size: 22 }) }),
 						jsx("div", { style: { fontSize: 15, fontWeight: 600 }, children: zh ? "Legion 尚未运行。" : "Legion is not running." }),
 						jsxs("div", {
 							style: { fontSize: 13, lineHeight: 1.6, maxWidth: 320, color: soft },
@@ -171,7 +179,25 @@ window.__ModuleLoader__.load({
 			const seen = new Set();
 			let es = null;
 			let retry = null;
+			let opening = null;
 			let closed = false;
+			// The sidebar belongs to a conversation, so opening fails while none is on screen (a global
+			// panel, the first moments after start). Keep trying for a while, then let it go.
+			const open = (tries) => {
+				clearTimeout(opening);
+				if (closed) return;
+				try {
+					const bar = ctx.sidebarRight;
+					const here = bar.mounted.getSnapshot();
+					const shown = bar.openTabs?.getSnapshot().find((tab) => tab.kind === TAB && tab.sessionId === here);
+					// A page already open in any pane comes to the front; a second one is never added beside it.
+					if (shown) bar.focus(shown.tabId);
+					if (!shown || !bar.isExpanded()) bar.openTab(TAB);
+				} catch (e) {
+					if (tries > 0) opening = setTimeout(() => open(tries - 1), 2000);
+					else console.error("[dsh-legion] could not open the sidebar page", e);
+				}
+			};
 			const connect = () => {
 				if (closed) return;
 				try {
@@ -193,11 +219,7 @@ window.__ModuleLoader__.load({
 					seen.add(item.id);
 					const url = page();
 					if (current.src !== url) current.set(url);
-					try {
-						ctx.betterSidebar.openTab({ type: TAB, title: "Legion", url, target: "right" });
-					} catch (e) {
-						console.error("[dsh-legion] could not open the sidebar page", e);
-					}
+					open(150);
 				});
 				// EventSource retries on its own; when Legion is not running at all it gives up
 				// (readyState CLOSED), so try again now and then.
@@ -213,23 +235,31 @@ window.__ModuleLoader__.load({
 			return () => {
 				closed = true;
 				clearTimeout(retry);
+				clearTimeout(opening);
 				if (es) es.close();
 			};
 		}
 
 		const name = "dsh-legion";
-		const inject = ["betterSidebar"];
+		const inject = ["slots", "sidebarRight", "sidebarRightTabs"];
 
 		function apply(ctx) {
-			ctx.effect(() => ctx.betterSidebar.registerTab({
-				id: TAB,
-				title: "Legion",
-				description: "Live sand table for agent and gateway runs",
-				icon: Icon,
-				order: 90,
-				single: true,
-				component: LegionView,
+			ctx.effect(() => ctx.sidebarRightTabs.register({
+				id: ID,
+				kind: TAB,
+				title: () => "Legion",
+				guide: [{
+					id: "table",
+					order: 90,
+					title: () => "Legion",
+					description: () => chinese() ? "实时沙盘，看 agent 干活" : "Live sand table for agent runs",
+					icon: Icon,
+				}],
 			}));
+			ctx.effect(() => ctx.slots.inject("sidebar.right.pane.tab", () => ctx.slots.register(
+				{ name: "sidebar.right.pane.tab", key: ID },
+				LegionView,
+			)));
 			ctx.effect(() => follow(ctx));
 		}
 

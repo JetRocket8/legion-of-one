@@ -12,7 +12,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   GitHub back with its GitHub address, and no longer write a link to a folder that a pip install does not have.
 
 ### Changed
-- DeepSeek Harness: the plugin installs straight from GitHub with one command.
+- DeepSeek Harness plugin 0.2.0: it uses the right sidebar built into Harness, so it no longer needs
+  dsh-better-sidebar, and installs straight from GitHub with one command. A run that starts while no
+  conversation is on screen opens the page when you return to one.
 - Codex CLI, tested with version 0.179.0: reading and searching through the shell shows as scout
   work, steps say what kind of command ran, patches name the file. Commands themselves are still
   never sent.
