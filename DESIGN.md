@@ -61,7 +61,7 @@ Two self-hosted variable faces (SIL OFL, licences in `legion/web/fonts/licenses/
 
 | Role | Face | Where |
 |---|---|---|
-| Display | **Newsreader** | Wordmark, clock, drawer titles, card words, dossier name and numbers |
+| Display | **Newsreader** | Wordmark, drawer titles, card words, dossier name and numbers |
 | Body and UI | **Hanken Grotesk** | Everything else, including model ids |
 
 Display text is weight 400, never bold. Numbers in data use tabular figures. CJK falls back to the
@@ -86,11 +86,11 @@ system faces listed in the tokens.
 - **Tilt-shift.** A blur band on the top and bottom of the screen turns the board into a miniature;
   the HUD sits on the blurred bands.
 - **Rail** (left, glass pill). *L* opens Missions (demos, live missions, recorded logs). Then
-  Timeline, Plan, Result, Squad. The brass *+* opens the New mission sheet. The Result lens gets a
+  Timeline, Plan, Result, Squad. The Result lens gets a
   brass dot when a live mission finishes while another drawer is open.
 - **Drawer.** One at a time, beside the rail, glass, scrolls on its own.
-- **Timeline bar** (bottom). Play/pause, restart, the mission clock in real mission time, the
-  current line, call and criteria counts. The track shows a tick per event in the actor's role
+- **Timeline bar** (bottom). Play/pause, restart, the current line, then call and criteria counts and the
+  mission clock in real mission time. The line leads; the numbers stay quieter. The track shows a tick per event in the actor's role
   colour; key moments are dots. Hover for the line, click or drag to seek, arrow keys step between
   moments. In a live mission the track fills and breathes and seeking is off.
 - **Speed** (top right). *Fit* plays any mission in about a minute; 1×, 4×, 16× run the replay
@@ -110,10 +110,22 @@ system faces listed in the tokens.
 - **Question card.** In a live mission started with "the squad may ask me", the strategist's
   question appears as a glass card at the top with the options, a free answer when allowed, and the
   countdown to the default.
-- **Sheets.** New mission and Access token are modal glass dialogs. Without a server the New
+- **Sheets.** New mission (opened from the Missions drawer, not shown inside another app) and Access token are modal glass dialogs. Without a server the New
   mission sheet says how to run one instead.
 - **Phones.** The rail becomes a top bar, the drawer fills the space between bars, the ribbon
   becomes a short stack above the timeline, and the board rotates to portrait.
+- **Tall, thin panels.** The ground stretches to the free height, up to a limit: terrain, water, roads and
+  the frame's rails draw out, while figures, trees, vehicles and buildings keep their shape and only move
+  apart. Around each post distances stay true, so soldiers still stand at their desks. Never stretch the
+  picture itself.
+- **Turning.** Crossing from wide to tall is one timed quarter turn, with the whole board kept in view on
+  every frame. A resize never shows an empty canvas.
+- **Turning by hand.** Drag turns the board all the way round and tilts it, like a model on a stand; it
+  coasts a little when let go. Right drag or Shift moves it, the wheel zooms. A small button, or a double
+  click beside the figures, brings the front back. Seen into the sun, the water's glint is held down.
+- **Slim bars.** The rail and the timeline take as little room as they can; the board gets the rest. In narrow
+  panels both bars have the same width. The current line is small, shows up to three lines and opens in
+  full under the pointer.
 
 ## 5. The board: three theatres
 
@@ -184,8 +196,8 @@ events animate.
   `Home` / `End`). `Space` plays or pauses, `Esc` closes the dossier, then unpins, then closes the
   drawer.
 - Key moments are announced through a polite live region, at most one line every 1.4 s.
-- Focus rings are brass and always visible on keyboard focus. Touch targets are at least 36 px,
-  44 px on phones.
+- Focus rings are brass and always visible on keyboard focus. Bar buttons are at least 26 px
+  with a mouse, 44 px on touch screens.
 - Without WebGL the board is replaced by a short notice; timeline, plan, result, squad and the
   dossier still work.
 - Contrast: text on glass is checked against the darkest and lightest board areas behind it; sheets

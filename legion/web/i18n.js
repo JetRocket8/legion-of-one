@@ -58,6 +58,7 @@ const EN = {
   assembles: "The squad assembles",
   unpacking: "Unpacking the squad",
   mission: "Mission",
+  newMission: "New mission",
   // statuses and failures
   status: { accomplished: "Accomplished", delivered_with_gaps: "Delivered with gaps", failed: "Failed", running: "Live" },
   fail: {
@@ -158,6 +159,7 @@ const ZH = {
   assembles: "小队集结",
   unpacking: "小队正在就位",
   mission: "任务",
+  newMission: "新任务",
   status: { accomplished: "已达成", delivered_with_gaps: "交付但有缺口", failed: "失败", running: "进行中", incomplete: "未完成" },
   fail: {
     retry_soon: "暂时不可用", backoff: "被限流", rate_limited: "被限流", quota: "额度用尽",
@@ -253,7 +255,7 @@ export const L = () => STRINGS[lang];
 const STATIC = {
   en: {
     stage: "The sand table", live: "Live", speed: "Replay speed", fit: "Fit", fitAria: "Fit to about a minute",
-    panels: "Panels", missions: "Missions", log: "Timeline", plan: "Plan", result: "Result", squad: "Squad", newMission: "New mission", nowTitle: "Show the timeline",
+    panels: "Panels", missions: "Missions", log: "Timeline", plan: "Plan", result: "Result", squad: "Squad", newMission: "New mission", nowTitle: "Show the timeline", front: "Back to the front",
     qcard: "The squad asks", moments: "Key moments", restart: "Restart", restartTitle: "Restart (Home)",
     unpacking: "Unpacking the squad", calls: "calls", criteria: "criteria", missionTime: "Mission time",
     composerLede: "Say what you need. The strategist plans it, the squad works it, the auditor checks it against your criteria.",
@@ -267,7 +269,7 @@ const STATIC = {
   },
   zh: {
     stage: "沙盘", live: "实时", speed: "回放速度", fit: "自动", fitAria: "压缩到约一分钟",
-    panels: "面板", missions: "任务", log: "时间线", plan: "计划", result: "结果", squad: "小队", newMission: "新任务", nowTitle: "展开时间线",
+    panels: "面板", missions: "任务", log: "时间线", plan: "计划", result: "结果", squad: "小队", newMission: "新任务", nowTitle: "展开时间线", front: "转回正面",
     qcard: "小队提问", moments: "关键时刻", restart: "从头开始", restartTitle: "从头开始（Home 键）",
     unpacking: "小队正在就位", calls: "次调用", criteria: "达标", missionTime: "任务时间",
     composerLede: "说出你的需要。参谋来定计划，小队分头去做，审计按你的标准逐条把关。",

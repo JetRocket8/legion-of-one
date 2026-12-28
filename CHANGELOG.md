@@ -5,6 +5,18 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Turn the sand table with the mouse, all the way round. Right drag or Shift moves it, the wheel zooms, and a small button brings the front back.
+
+### Changed
+- Sand table: the ground stretches to fill tall, thin panels instead of leaving empty room above and below it. Figures, trees and vehicles keep their shape.
+- Timeline bar: the current line leads. In narrow panels it has the full width and up to three lines, and long lines open in full under the pointer. The clock and counts are small.
+- Slimmer bars: the rail and the timeline take about a third less room, and the sand table gets it.
+- New mission moved from the rail into the Missions panel, since most missions come from the agent you already use.
+
+### Fixed
+- Resizing no longer blanks the sand table, and turning between wide and tall is one smooth turn instead of a jump.
+
 ## [0.1.2] - 2026-12-27
 
 ### Fixed

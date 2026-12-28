@@ -35,7 +35,7 @@ const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
 // Outer wooden frame: the board runs x ∈ [-16, 16], z ∈ [Z0, Z1] (the last strip toward the viewer is sea);
 // rails add 1.2 on every side. Top of the rail is y≈0.33.
-const Z0 = -9, Z1 = 11.4, BOARD_D = Z1 - Z0, BOARD_CZ = (Z0 + Z1) / 2;
+const BOARD_W = 32, Z0 = -9, Z1 = 11.4, BOARD_D = Z1 - Z0, BOARD_CZ = (Z0 + Z1) / 2;
 const FRAME_BOX = new THREE.Box3(new THREE.Vector3(-17.2, 0, Z0 - 1.2), new THREE.Vector3(17.2, 0.4, Z1 + 1.2));
 const OVERVIEW_AT = new THREE.Vector3(0.4, 0.4, BOARD_CZ + 0.4);
 // Portrait phones: the board turns a quarter and is allowed to bleed past the screen's sides
@@ -170,7 +170,7 @@ function waterMaterial(river = false, { fade = [1e6, 1e6 + 1] } = {}) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: {
-      uTime: { value: 0 }, uRiver: { value: river ? 1 : 0 },
+      uTime: { value: 0 }, uGlare: { value: 0 }, uRiver: { value: river ? 1 : 0 },
       uDeep: { value: new THREE.Color(0x184e61) }, uShallow: { value: new THREE.Color(0x58b3b0) },
       uSky: { value: new THREE.Color(0xdcecea) }, uFoam: { value: new THREE.Color(0xfbf7ec) },
       uSun: { value: new THREE.Vector3(-16, 26, -6).normalize() },
@@ -188,7 +188,7 @@ function waterMaterial(river = false, { fade = [1e6, 1e6 + 1] } = {}) {
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: `
-      uniform float uTime, uRiver; uniform vec3 uDeep, uShallow, uSky, uFoam, uSun, uMouth; uniform vec2 uFade;
+      uniform float uTime, uRiver, uGlare; uniform vec3 uDeep, uShallow, uSky, uFoam, uSun, uMouth; uniform vec2 uFade;
       varying vec3 vW; varying float vSd; varying vec2 vUv;
       float wave(vec2 p) {
         return sin(p.x * 1.6 + uTime * 0.8) * 0.5 + sin(p.y * 2.1 - uTime * 1.05) * 0.45
@@ -218,7 +218,7 @@ function waterMaterial(river = false, { fade = [1e6, 1e6 + 1] } = {}) {
         float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
         col = mix(col, uSky, fres * 0.6);
         float spec = pow(max(dot(n, normalize(uSun + v)), 0.0), 160.0);
-        col += vec3(1.0, 0.92, 0.76) * spec * 1.8;
+        col += vec3(1.0, 0.92, 0.76) * spec * 1.8 * (1.0 - uGlare * 0.92);
         col += (1.0 - depth) * mix(cells(pR), cells(pS), k) * 0.22;
         vec2 p = pS;
         float foam = 0.0, a;
@@ -950,14 +950,59 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(28, 16 / 9, 1, 400);
-  const view = { tx: 0.4, tz: 0.6, dist: 39, az: 0.0, el: 0.72, goal: null };
+  const view = { tx: 0.4, tz: 0.6, dist: 39, az: 0.0, el: 0.8, goal: null };
   // HUD chrome floating over the stage (CSS px): the overview fits the board into what is left.
+  // framing: "overview" until focus() or a real drag/zoom. Resize refits only while overviewing.
+  let framing = "overview";
   let insets = { top: 0, right: 0, bottom: 0, left: 0 }, laidOut = false;
   // Portrait stages turn the board a quarter so its long side runs down the screen, seen from higher up.
+  // The board also stretches to the room it has: when the free area is taller than the board looks, the
+  // eye climbs a little and the ground is drawn out along the screen's vertical (see `span`).
+  const EL_TALL = 1.02, SPAN_MAX = 2.4;
+  let plain = 0.8, fitted = 0.8;           // eye height for close-ups, and for the overview
+  // How far the ground is drawn out along each board axis: `now` is on screen, `goal` is eased to.
+  // Board coordinates never change; everything that stands on the ground cancels the stretch (see `rigid`).
+  const span = { x: 1, z: 1, goal: { x: 1, z: 1 } };
+  // Turning between the two layouts is one timed quarter turn. The overview is fitted afresh on every frame
+  // of it, so the whole board stays in view; `pads` are the insets as eased on screen.
+  const TURN = 0.8;
+  let upright = false, turn = null, pads = { ...insets }, settling = true, pace = 6;
+  // The hand turns the board like a model on a stand: `pitch` is how far the eye was moved off its usual height.
+  const orbit = { vaz: 0, pitch: 0, held: false };
+  const home = () => (upright ? -Math.PI / 2 : 0);
+  const off = () => { const d = view.az - home(); return Math.atan2(Math.sin(d), Math.cos(d)); };     // turned away from the front, -PI..PI
+  const eye = (base) => Math.max(0.3, Math.min(1.5, base + orbit.pitch));
+  function faceFront() {
+    const to = home(), from = to + off();                 // the short way round
+    orbit.vaz = 0; settling = true;
+    if (reducedMotion.matches) { view.az = to; orbit.pitch = 0; turn = null; } else turn = { from, to, t: 0, pitch: orbit.pitch };
+  }
+  // Seen from the side, the drawn-out ground eases back to its true proportions, so the board never looks tiny.
+  let drawn = 1;
+  const aim = () => {
+    if (framing === "overview") { const c = Math.cos(off()); drawn = c * c; }
+    return { x: 1 + (span.goal.x - 1) * drawn, z: 1 + (span.goal.z - 1) * drawn };
+  };
   function orient(w, h) {
-    const portrait = h > w * 1.1;
-    view.az = portrait ? -Math.PI / 2 : 0;   // HQ at the bottom, the work rising toward audit and the flag
-    view.el = portrait ? 0.9 : 0.8;          // upright boards sit in tall side panels: a lower eye keeps the relief
+    const portrait = h > w * (upright ? 1.02 : 1.12);     // a little apart, so a drag along the edge does not flip back and forth
+    const az = portrait ? -Math.PI / 2 : 0;  // HQ at the bottom, the work rising toward audit and the flag
+    const turned = portrait !== upright; upright = portrait;
+    if (!laidOut) view.az = az;
+    else if (turned) faceFront();
+    plain = portrait ? 0.9 : 0.8;            // upright boards sit in tall side panels: a lower eye keeps the relief
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    const at = (k) => (portrait ? { x: k, z: 1 } : { x: 1, z: k });
+    // fit, see how much height is left over, climb or stretch by that much, fit again
+    fitted = plain;
+    let k = 1, room = overviewFit(at(1), insets, az, plain).room;
+    if (room > 1) fitted = Math.min(EL_TALL, Math.asin(Math.min(1, Math.sin(plain) * room)));
+    for (let i = 0; i < 6 && room > 1; i++) {
+      const left = overviewFit(at(k), insets, az, fitted).room;
+      if (Math.abs(left - 1) < 0.01) break;
+      k = Math.min(SPAN_MAX, Math.max(1, k * left));
+    }
+    span.goal = at(k);
+    if (!laidOut) { view.el = fitted; pads = { ...insets }; setSpan(span.goal.x, span.goal.z); }
   }
   const groundRight = () => [Math.cos(view.az), -Math.sin(view.az)];   // screen-right on the ground
   const groundAway = () => [-Math.sin(view.az), -Math.cos(view.az)];   // screen-up (away) on the ground
@@ -975,9 +1020,73 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
   const r = rng(20261201);
   const world = new THREE.Group(); scene.add(world);
 
+  // ---- a board that stretches while the things on it keep their shape
+  // `world` carries the stretch, so terrain, water and roads draw out. Whatever stands on the board goes
+  // in through put(): its own matrix takes the stretch back out, so only its place moves.
+  const HOLD = [];                                    // posts: { x, z, r } around which places keep their distances
+  /** Where a board point is drawn, still in board units: near a post it keeps its true distance from it. */
+  function settle(x, z) {
+    if (span.x === 1 && span.z === 1) return [x, z];
+    let best = null, d = Infinity;
+    for (const p of HOLD) { const q = Math.hypot(x - p.x, z - p.z) - p.r; if (q < d) { d = q; best = p; } }
+    const k = best ? 1 - sstep(0, 0.9, d) : 0;
+    return k ? [x - k * (1 - 1 / span.x) * (x - best.x), z - k * (1 - 1 / span.z) * (z - best.z)] : [x, z];
+  }
+  /** keep: an axis along which the thing is part of the ground (a bridge spans its river). at: moves its place. */
+  function put(o, { keep = "", at = null } = {}) {
+    o.updateMatrix = function () {
+      THREE.Object3D.prototype.updateMatrix.call(this);
+      if (this.parent !== world || (span.x === 1 && span.z === 1)) return;
+      const e = this.matrix.elements;
+      if (keep !== "x") { e[0] /= span.x; e[4] /= span.x; e[8] /= span.x; }
+      if (keep !== "z") { e[2] /= span.z; e[6] /= span.z; e[10] /= span.z; }
+      if (at) [e[12], e[14]] = at(e[12], e[14]);
+    };
+    world.add(o);
+    return o;
+  }
+  const heading = (t) => Math.atan2(t.x * span.x, t.z * span.z);   // yaw along a path as it is drawn
+  // the frame grows in length only: rails keep their thickness, corners stay square
+  const rails = [];
+  const edge = (v, lo, hi, k) => (v > hi ? hi * k + v - hi : v < lo ? lo * k + v - lo : v * k);
+  const railX = (v, k = span.x) => edge(v, -BOARD_W / 2, BOARD_W / 2, k), railZ = (v, k = span.z) => edge(v, Z0, Z1, k);
+  /** Looking into the sun (only by hand, from behind): the water and the polished rails would wash out to white. */
+  function shade() {
+    const p = key.position, facing = -(Math.sin(view.az) * p.x + Math.cos(view.az) * p.z) / Math.hypot(p.x, p.z), g = sstep(0.4, 0.95, facing);
+    for (const w of waters) w.uniforms.uGlare.value = g;
+    for (const q of rails) q.m.material.roughness = q.rough + (0.85 - q.rough) * g;
+  }
+  function rail(m) {
+    rails.push({ m, rough: m.material.roughness, x0: m.position.x - m.scale.x / 2, x1: m.position.x + m.scale.x / 2, z0: m.position.z - m.scale.z / 2, z1: m.position.z + m.scale.z / 2 });
+    world.add(m);
+  }
+  const spanBox = (box, k) => new THREE.Box3(new THREE.Vector3(railX(box.min.x, k.x), box.min.y, railZ(box.min.z, k.z)), new THREE.Vector3(railX(box.max.x, k.x), box.max.y, railZ(box.max.z, k.z)));
+  function setSpan(x, z) {
+    if (framing !== "overview") {                     // a close-up stays on its subject
+      for (const v of [view, view.goal]) if (v) { v.tx *= x / span.x; v.tz *= z / span.z; }
+    }
+    span.x = x; span.z = z; world.scale.set(x, 1, z);
+    for (const q of rails) {
+      const x0 = railX(q.x0), x1 = railX(q.x1), z0 = railZ(q.z0), z1 = railZ(q.z1);
+      q.m.position.x = (x0 + x1) / 2 / x; q.m.scale.x = (x1 - x0) / x;
+      q.m.position.z = (z0 + z1) / 2 / z; q.m.scale.z = (z1 - z0) / z;
+    }
+    for (const w of waters) w.uniforms.uMouth.value.set(MOUTH[0] * x, (MOUTH[1] + 0.2) * z, 1);
+    // the sun's shadow covers the longer board
+    const c = key.shadow.camera, m = new THREE.Matrix4().lookAt(key.position, key.target.position, key.up).setPosition(key.position).invert(), v = new THREE.Vector3();
+    Object.assign(c, { left: -21, right: 21, top: 14, bottom: -14, near: 1, far: 80 });
+    if (x !== 1 || z !== 1) for (const cx of [-1, 1]) for (const cz of [Z0, Z1]) for (const cy of [-1, 3]) {
+      v.set(cx * BOARD_W / 2 * x, cy, cz * z).applyMatrix4(m);
+      c.left = Math.min(c.left, v.x); c.right = Math.max(c.right, v.x); c.bottom = Math.min(c.bottom, v.y); c.top = Math.max(c.top, v.y);
+      c.near = Math.min(c.near, -v.z - 1); c.far = Math.max(c.far, -v.z + 1);
+    }
+    c.updateProjectionMatrix();
+  }
+
   // posts first: the ground is shaped around them
   const workers = roster.filter((x) => x.role !== "strategist" && x.role !== "auditor");
   const posts = layoutPosts(workers);
+  for (const p of Object.values(posts)) HOLD.push({ x: p.x, z: p.z, r: p.kind === "ship" ? 3.2 : ["hq", "audit"].includes(p.kind) ? 2.9 : p.r });
   const colorOf = (role) => (roster.find((x) => x.role === role) || {}).color || "#7b8794";
   // the river runs from a gorge beside the massif down to the bay
   const riverPts = [[5.0, -8.95], [4.6, -6.0], [5.7, -3.0], [4.9, 0.2], [5.5, 3.0], [4.8, 6.9]];
@@ -988,27 +1097,28 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
   const riverHW = (z) => 0.66 + sstep(2.6, MOUTH[1] + 0.6, z) * 0.5;
   const channel = (x, z) => { const hw = riverHW(z); return (1 - sstep(hw * 0.5, hw + 0.55, Math.abs(x - riverX(z)))) * (1 - sstep(MOUTH[1] + 0.8, MOUTH[1] + 2.0, z)); };
   const ground = makeGround(posts, riverX, channel);
+  const waters = [];
   const solid = [];                                   // meshes couriers ride over (plateaus, ramps, bridges, pads, piers)
 
   // table frame (walnut, a brass inlay on the rails) + the sand board
-  const W = 32, D = BOARD_D, CZ = BOARD_CZ;
-  world.add(mesh(G.box, mat(0x3f2a1b, { roughness: 0.62 }), { y: -1.2, z: CZ, sx: W + 2.4, sy: 1.1, sz: D + 2.4, receive: true }));
+  const W = BOARD_W, D = BOARD_D, CZ = BOARD_CZ;
+  rail(mesh(G.box, mat(0x3f2a1b, { roughness: 0.62 }), { y: -1.2, z: CZ, sx: W + 2.4, sy: 1.1, sz: D + 2.4, receive: true }));
   for (const [x, z, sx, sz, col] of [[0, Z0 - 0.6, W + 2.4, 1.2, 0x5e3f26], [0, Z1 + 0.6, W + 2.4, 1.2, 0x61422a], [-W / 2 - 0.6, CZ, 1.2, D, 0x5a3b23], [W / 2 + 0.6, CZ, 1.2, D, 0x5c3d25]])
-    world.add(mesh(G.box, mat(col, { roughness: 0.42 }), { x, y: -0.17, z, sx, sy: 1.0, sz, receive: true }));   // each rail a touch different, like real boards
+    rail(mesh(G.box, mat(col, { roughness: 0.42 }), { x, y: -0.17, z, sx, sy: 1.0, sz, receive: true }));   // each rail a touch different, like real boards
   // inner moulding: a dark shadow line where the frame meets the sand, then a lighter raised lip
   for (const [o, w, h, m] of [[0.035, 0.07, 0.012, mat(0x22160d, { roughness: 0.9 })], [0.18, 0.22, 0.045, mat(0x765032, { roughness: 0.48 })]]) {
     const y = 0.33 + h / 2, opt = { y, sy: h, cast: false, receive: true };
-    world.add(mesh(G.box, m, { ...opt, z: Z0 - o, sx: W + 2 * o + w, sz: w }));
-    world.add(mesh(G.box, m, { ...opt, z: Z1 + o, sx: W + 2 * o + w, sz: w }));
-    world.add(mesh(G.box, m, { ...opt, x: -W / 2 - o, z: CZ, sx: w, sz: D + 2 * o + w }));
-    world.add(mesh(G.box, m, { ...opt, x: W / 2 + o, z: CZ, sx: w, sz: D + 2 * o + w }));
+    rail(mesh(G.box, m, { ...opt, z: Z0 - o, sx: W + 2 * o + w, sz: w }));
+    rail(mesh(G.box, m, { ...opt, z: Z1 + o, sx: W + 2 * o + w, sz: w }));
+    rail(mesh(G.box, m, { ...opt, x: -W / 2 - o, z: CZ, sx: w, sz: D + 2 * o + w }));
+    rail(mesh(G.box, m, { ...opt, x: W / 2 + o, z: CZ, sx: w, sz: D + 2 * o + w }));
   }
   const inlay = mat(0xc9a04a, { roughness: 0.3, metalness: 0.75 });
   for (const [x, z, sx, sz] of [[0, Z0 - 0.6, W + 1.25, 0.05], [0, Z1 + 0.6, W + 1.25, 0.05], [-W / 2 - 0.6, CZ, 0.05, D + 1.25], [W / 2 + 0.6, CZ, 0.05, D + 1.25]])
-    world.add(mesh(G.box, inlay, { x, y: 0.335, z, sx, sy: 0.012, sz, cast: false }));
+    rail(mesh(G.box, inlay, { x, y: 0.335, z, sx, sy: 0.012, sz, cast: false }));
   for (const sx of [-1, 1]) for (const z of [Z0 - 0.6, Z1 + 0.6])   // small square brass caps where the inlay lines meet
-    world.add(mesh(G.box, inlay, { x: sx * (W / 2 + 0.6), y: 0.342, z, sx: 0.34, sy: 0.024, sz: 0.34, cast: false }));
-  world.add(plaque(Z1 + 1.205));
+    rail(mesh(G.box, inlay, { x: sx * (W / 2 + 0.6), y: 0.342, z, sx: 0.34, sy: 0.024, sz: 0.34, cast: false }));
+  put(plaque(Z1 + 1.205), { at: (x, z) => [x, railZ(z) / span.z] });
   const floorShade = new THREE.Mesh(new THREE.PlaneGeometry(W + 14, D + 14), new THREE.MeshBasicMaterial({ map: shadeTexture(), transparent: true, depthWrite: false, opacity: 0.9 }));
   floorShade.rotation.x = -Math.PI / 2; floorShade.position.set(0, -1.78, CZ); world.add(floorShade);
 
@@ -1078,10 +1188,12 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
   const seaGeo = new THREE.PlaneGeometry(30, 16.6, 180, 100); seaGeo.rotateX(-Math.PI / 2); seaGeo.translate(2.0, 0, Z1 - 8.3);
   {
     const p = seaGeo.attributes.position, sd = new Float32Array(p.count);
-    for (let i = 0; i < p.count; i++) sd[i] = coastDist(p.getX(i), p.getZ(i));
+    for (let i = 0; i < p.count; i++) {
+      p.setX(i, Math.min(p.getX(i), BOARD_W / 2 + 0.2));      // ends under the rail, also on a stretched board
+      sd[i] = coastDist(p.getX(i), p.getZ(i));
+    }
     seaGeo.setAttribute("sd", new THREE.BufferAttribute(sd, 1));
   }
-  const waters = [];
   const sea = new THREE.Mesh(seaGeo, waterMaterial(false)); sea.position.y = SEA_LEVEL; sea.renderOrder = 2;
   world.add(sea); waters.push(sea.material);
 
@@ -1118,13 +1230,12 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
     return { mesh: m };
   })();
   river.mesh.renderOrder = 3; world.add(river.mesh); waters.push(river.mesh.material);
-  sea.material.uniforms.uMouth.value.set(MOUTH[0], MOUTH[1] + 0.2, 1);
-  river.mesh.material.uniforms.uMouth.value.set(MOUTH[0], MOUTH[1] + 0.2, 1);
+  setSpan(1, 1);                                       // tells the water where the mouth is
   for (const tz of [0.25]) {
     const bridge = new THREE.Group(); bridge.position.set(riverX(tz), 0.1, tz);
     for (let i = 0; i < 9; i++) bridge.add(mesh(G.box, mat(i % 2 ? C.woodLight : 0x7d5832, { roughness: 0.8 }), { x: -1.2 + i * 0.3, y: 0.06, sx: 0.27, sy: 0.08, sz: 1.3, receive: true }));
     for (const s of [-1, 1]) bridge.add(mesh(G.box, mat(C.wood), { y: 0.25, z: s * 0.62, sx: 2.8, sy: 0.06, sz: 0.06 }));
-    world.add(bridge); solid.push(bridge);
+    put(bridge, { keep: "x" }); solid.push(bridge);
   }
 
   // ---- the network couriers use: one main road, a branch to every post, trails up the massif, a pier
@@ -1171,7 +1282,7 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
 
   const P = {};
   for (const [role, p] of Object.entries(posts)) {
-    const g = new THREE.Group(); g.position.set(p.x, p.y, p.z); world.add(g);
+    const g = new THREE.Group(); g.position.set(p.x, p.y, p.z); put(g);
     if (!["hq", "audit", "depot", "delivery", "ship"].includes(p.kind)) {
       // round plinth; up the mountain it is cut stone with a dusting of snow
       const alp = p.theater === "mountain";
@@ -1195,13 +1306,13 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
   const pier = new THREE.Group(); pier.position.set(PIER.root[0], 0.13, PIER.root[1] - 0.2);
   for (let i = 0; i < 10; i++) pier.add(mesh(G.box, mat(i % 2 ? C.woodLight : 0x7d5832, { roughness: 0.8 }), { z: i * 0.28, sx: 0.8, sy: 0.05, sz: 0.25, receive: true }));
   for (const [px, pz] of [[-0.36, 0.9], [0.36, 0.9], [-0.36, 2.4], [0.36, 2.4]]) pier.add(mesh(G.cyl8, mat(C.wood), { x: px, y: -0.3, z: pz, sx: 0.07, sy: 0.75, sz: 0.07 }));
-  world.add(pier); solid.push(pier);
-  const boat = buildBoat(); boat.position.set(1.2, SEA_LEVEL, 9.5); boat.rotation.y = 1.3; world.add(boat);
+  put(pier, { keep: "z" }); solid.push(pier);
+  const boat = buildBoat(); boat.position.set(1.2, SEA_LEVEL, 9.5); boat.rotation.y = 1.3; put(boat);
   const buoy = new THREE.Group(); buoy.position.set(4.4, SEA_LEVEL, 10.9);
   buoy.add(mesh(G.cyl, mat(0xc0392b, { roughness: 0.5 }), { y: 0.08, sx: 0.22, sy: 0.22, sz: 0.22 }));
   buoy.add(mesh(G.cyl, mat(0xf4efe2, { roughness: 0.5 }), { y: 0.24, sx: 0.16, sy: 0.12, sz: 0.16 }));
   buoy.add(mesh(G.cone4, mat(0xc0392b), { y: 0.38, sx: 0.12, sy: 0.16, sz: 0.12 }));
-  world.add(buoy);
+  put(buoy);
   const islet = new THREE.Group(); islet.position.set(-2.6, SEA_LEVEL, 10.5);
   islet.add(plateau(blobShape(0, 0, 1.15, 0.8, r, 0.25), 0.34, r));
   for (let i = 0; i < 5; i++) islet.add(rock(r, (r() - 0.5) * 1.8, 0.1, (r() - 0.5) * 1.0, 0.3 + r() * 0.3));
@@ -1211,7 +1322,7 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
   const lamp = mesh(G.cyl, new THREE.MeshStandardMaterial({ color: 0xfff1c9, emissive: 0xffd98a, emissiveIntensity: 1.2, roughness: 0.3 }), { y: 1.78, sx: 0.24, sy: 0.26, sz: 0.24 });
   tower.add(lamp);
   tower.add(mesh(G.cone7, mat(0x2b2621), { y: 2.02, sx: 0.36, sy: 0.24, sz: 0.36 }));
-  world.add(islet);
+  put(islet);
   // the harbour: a jetty off the flag's headland, a dock crane, and the transport that carries the result out
   const DV = posts.delivery;
   const jetty = new THREE.Group(); jetty.position.set(DV.x + 2.2, 0.36, DV.z + 0.1);
@@ -1223,13 +1334,16 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
   crane.add(mesh(G.box, mat(0xd9a23a, { roughness: 0.5 }), { x: 0.45, y: 1.6, sx: 1.4, sy: 0.1, sz: 0.1 }));
   crane.add(mesh(G.cyl8, mat(0x2b2621), { x: 1.05, y: 1.3, sx: 0.015, sy: 0.6, sz: 0.015 }));
   crane.add(mesh(G.box, mat(C.canvasDark), { x: 1.05, y: 0.95, sx: 0.22, sy: 0.14, sz: 0.22 }));
-  world.add(jetty);
+  put(jetty);
   const transport = buildTransport(); const TR_HOME = new THREE.Vector3(DV.x + 4.2, SEA_LEVEL, DV.z + 0.2);
-  transport.position.copy(TR_HOME); world.add(transport);
+  transport.position.copy(TR_HOME); put(transport, { at: (x, z) => {               // alongside the jetty while docked, then out to sea
+    const k = 1 - sstep(0, 0.4, trip.u), jx = jetty.position.x, jz = jetty.position.z;
+    return [x - k * (1 - 1 / span.x) * (x - jx), z - k * (1 - 1 / span.z) * (z - jz)];
+  } });
   const trPath = new THREE.CatmullRomCurve3([[DV.x + 4.2, DV.z + 0.2], [DV.x + 4.25, DV.z + 3.6], [DV.x + 3.3, DV.z + 6.4], [DV.x + 2.0, DV.z + 8.9]].map(([x, z]) => new THREE.Vector3(x, SEA_LEVEL, z)));
   const trip = { u: 0 };
   // a patrol boat circling the warship, so the bay is never still
-  const patrol = buildLaunch(0x9aa3ab, false); world.add(patrol.group);
+  const patrol = buildLaunch(0x9aa3ab, false); put(patrol.group, { at: settle });
   const ship = Object.values(posts).find((p) => p.kind === "ship");
   const pc = ship ? [ship.x, ship.z] : [8, 9.2];
   const patrolPath = new THREE.CatmullRomCurve3(Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2; return new THREE.Vector3(pc[0] + Math.cos(a) * 4.4, SEA_LEVEL, pc[1] + Math.sin(a) * 1.9); }), true);
@@ -1243,19 +1357,19 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
   const plant = (fn, tries, ok) => { for (let i = 0; i < tries; i++) { const x = -15.4 + r() * 30.8, z = -8.6 + r() * 19.4; if (free(x, z) && ok(x, z)) { fn(x, z, ground.height(x, z)); occupied.push([x, z, 0.45]); return; } } };
   const low = (x, z) => ground.mountain(x, z) < 0.12;
   const slope = (x, z) => { const e = 0.2, h = ground.height(x, z); return Math.hypot(ground.height(x + e, z) - h, ground.height(x, z + e) - h) / e; };
-  for (let i = 0; i < 26; i++) plant((x, z, y) => world.add(tree(r, x, y, z, 0.75 + r() * 0.5)), 30, low);
-  for (let i = 0; i < 70; i++) plant((x, z, y) => world.add(tree(r, x, y - 0.05, z, 0.42 + r() * 0.3, true, ground.mountain(x, z) > 1.75)), 60,
+  for (let i = 0; i < 26; i++) plant((x, z, y) => put(tree(r, x, y, z, 0.75 + r() * 0.5)), 30, low);
+  for (let i = 0; i < 70; i++) plant((x, z, y) => put(tree(r, x, y - 0.05, z, 0.42 + r() * 0.3, true, ground.mountain(x, z) > 1.75)), 60,
     (x, z) => { const m = ground.mountain(x, z); return m > 0.25 && m < 2.25 && slope(x, z) < 1.5; });
-  for (let i = 0; i < 26; i++) plant((x, z, y) => world.add(rock(r, x, y - 0.05, z, 0.35 + r() * 0.45)), 30, (x, z) => { const m = ground.mountain(x, z); return m > 0.6 && m < 2.6; });
-  for (let i = 0; i < 10; i++) plant((x, z, y) => world.add(rock(r, x, y, z, 0.4 + r() * 0.4)), 30, low);
-  for (let i = 0; i < 34; i++) plant((x, z, y) => world.add(grassTufts(r, x, y, z)), 10, low);
+  for (let i = 0; i < 26; i++) plant((x, z, y) => put(rock(r, x, y - 0.05, z, 0.35 + r() * 0.45)), 30, (x, z) => { const m = ground.mountain(x, z); return m > 0.6 && m < 2.6; });
+  for (let i = 0; i < 10; i++) plant((x, z, y) => put(rock(r, x, y, z, 0.4 + r() * 0.4)), 30, low);
+  for (let i = 0; i < 34; i++) plant((x, z, y) => put(grassTufts(r, x, y, z)), 10, low);
   for (const p of [P.strategist, P.auditor]) for (let i = 0; i < 4; i++) {
     const a = -Math.PI * (0.2 + r() * 0.6), d = 3.0 + r() * 0.6;
-    world.add(tree(r, p.x + Math.cos(a) * d * (p.role === "auditor" ? -1 : 1), 0.86, p.z + Math.sin(a) * d, 0.8 + r() * 0.3));
+    put(tree(r, p.x + Math.cos(a) * d * (p.role === "auditor" ? -1 : 1), 0.86, p.z + Math.sin(a) * d, 0.8 + r() * 0.3));
   }
-  world.add(jeep(-8.0, 0, 7.2, 0.5));
-  world.add(sandbags(-3.6, 0, -0.6, 4, 0.1)); world.add(sandbags(3.4, 0, 1.6, 3, -0.3));
-  world.add(fence(-14.2, 0, 2.6, 2, Math.PI / 2));
+  put(jeep(-8.0, 0, 7.2, 0.5));
+  put(sandbags(-3.6, 0, -0.6, 4, 0.1)); put(sandbags(3.4, 0, 1.6, 3, -0.3));
+  put(fence(-14.2, 0, 2.6, 2, Math.PI / 2));
   // mountain troops' kit beside each ledge: an alpine tent and a ski rack
   for (const p of Object.values(P)) if (p.theater === "mountain") {
     const t = new THREE.Group(); t.position.set(p.x - p.r - 0.2, p.y, p.z + 0.4); t.rotation.y = 0.5;
@@ -1263,13 +1377,14 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
     const tg = new THREE.ExtrudeGeometry(ts, { depth: 0.8, bevelEnabled: false }); tg.translate(0, 0, -0.4);
     t.add(mesh(tg, mat(0xd2672d, { roughness: 0.8, flatShading: true })));
     for (let k = 0; k < 4; k++) t.add(mesh(G.box, mat(k % 2 ? 0x2f5f74 : 0xe9e3d3, { roughness: 0.5 }), { x: 0.75 + k * 0.08, y: 0.45, z: 0.1, rz: 0.12, sx: 0.04, sy: 0.95, sz: 0.06 }));
-    world.add(t);
+    put(t);
   }
 
   const down = new THREE.Raycaster(), downDir = new THREE.Vector3(0, -1, 0), downFrom = new THREE.Vector3();
   /** Height a rider stands at: the board, or a plateau, ramp, bridge or pad above it. */
-  function groundAt(x, z) {
-    downFrom.set(x, 12, z); down.set(downFrom, downDir);
+  function groundAt(bx, bz) {
+    const [x, z] = settle(bx, bz);
+    downFrom.set(x * span.x, 12, z * span.z); down.set(downFrom, downDir);
     const hit = down.intersectObjects(solid, true)[0];
     return Math.max(ground.height(x, z), hit ? hit.point.y : -Infinity, 0);
   }
@@ -1284,15 +1399,22 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
       const [hx, hz] = benchSpot(p, i);
       f.place(p.x + hx, p.y, p.z + hz); f.home = [p.x + hx, p.y, p.z + hz]; f.post = p; f.workSlot = null;
       f.faceToward(p.x, p.z + 6);
-      world.add(f.group); figures.set(id, f);
+      put(f.group, { at: settle }); figures.set(id, f);
     });
   }
 
-  // camera control: drag to pan, wheel to zoom, focus moves are eased.
-  // framing: "overview" until focus() or a real drag/zoom. Resize refits only while overviewing.
+  // camera control: drag to turn, right drag to move, wheel to zoom, focus moves are eased.
   const el = renderer.domElement;
-  let drag = null, gestures = 0, framing = "overview";
-  el.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, moved: false }; el.setPointerCapture(e.pointerId); });
+  let drag = null, gestures = 0;
+  // left drag turns the board all the way round and tilts it; right drag, or Shift, moves it; the wheel zooms
+  el.addEventListener("pointerdown", (e) => {
+    if (drag) return;                                  // one hand at a time
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, pan: e.button !== 0 || e.shiftKey, at: performance.now() };
+    orbit.vaz = 0; el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener("contextmenu", (e) => e.preventDefault());
+  el.addEventListener("dblclick", (e) => { if (!pickAt(e.clientX, e.clientY)) front(); });
+  function front() { faceFront(); if (framing === "user") { framing = "overview"; pace = 6; } }
   let hoverQueued = false, hoverFig = null, hoverXY = [0, 0];
   el.addEventListener("pointermove", (e) => {
     if (!drag) {
@@ -1309,21 +1431,40 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
       }
       return;
     }
+    if (e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (Math.abs(dx) + Math.abs(dy) > 3) { if (!drag.moved) { gestures++; framing = "user"; } drag.moved = true; }
-    const k = view.dist / el.clientHeight * 0.9, [rx, rz] = groundRight(), [ax, az] = groundAway();
-    view.tx = Math.max(-12, Math.min(12, view.tx - dx * k * rx + dy * k * 1.3 * ax));
-    view.tz = Math.max(-8, Math.min(10, view.tz - dx * k * rz + dy * k * 1.3 * az));
-    view.goal = null; drag.x = e.clientX; drag.y = e.clientY;
+    if (!drag.moved) {
+      if (Math.abs(dx) + Math.abs(dy) <= 3) return;
+      drag.moved = true; gestures++; el.style.cursor = "grabbing";
+      if (drag.pan) { framing = "user"; view.goal = null; }
+      else { orbit.held = true; turn = null; if (hoverFig && onHover) { hoverFig = null; onHover(null); } }
+    }
+    drag.x = e.clientX; drag.y = e.clientY;
+    if (drag.pan) {
+      const k = view.dist / el.clientHeight * 0.9, [rx, rz] = groundRight(), [ax, az] = groundAway();
+      view.tx = Math.max(-12 * span.x, Math.min(12 * span.x, view.tx - dx * k * rx + dy * k * 1.3 * ax));
+      view.tz = Math.max(-8 * span.z, Math.min(10 * span.z, view.tz - dx * k * rz + dy * k * 1.3 * az));
+      return;
+    }
+    // the near edge follows the hand; one sweep across the panel is about half a turn
+    const k = Math.PI / Math.max(340, Math.min(900, el.clientWidth)), now = performance.now(), gap = Math.max(4, now - drag.at) / 1000;
+    view.az -= dx * k; orbit.vaz += (-dx * k / gap - orbit.vaz) * 0.35; drag.at = now;
+    const base = framing === "overview" ? fitted : view.goal ? view.goal.el : plain;
+    view.el = Math.max(0.3, Math.min(1.5, view.el + dy * k * 0.7)); orbit.pitch = view.el - base;
+    settling = true;
   });
   el.addEventListener("pointerleave", () => { if (onHover && hoverFig) { hoverFig = null; el.style.cursor = ""; onHover(null); } });
-  el.addEventListener("pointerup", (e) => {
-    if (drag && !drag.moved && onPick) { const f = pickAt(e.clientX, e.clientY); onPick(f); }
-    drag = null;
-  });
+  function release(e, click) {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (click && !drag.moved && !drag.pan && onPick) onPick(pickAt(e.clientX, e.clientY));
+    if (!orbit.held || performance.now() - drag.at > 80 || reducedMotion.matches) orbit.vaz = 0;
+    orbit.vaz = Math.max(-5, Math.min(5, orbit.vaz)); orbit.held = false; drag = null; el.style.cursor = "";
+  }
+  el.addEventListener("pointerup", (e) => release(e, true));
+  el.addEventListener("pointercancel", (e) => release(e, false));
   el.addEventListener("wheel", (e) => {
     e.preventDefault(); gestures++; framing = "user";
-    const cap = Math.max(56, overviewFit().dist * 1.15);
+    const cap = Math.max(56, overviewFit(span.goal, insets, view.az, fitted).dist * 1.15);
     view.dist = Math.max(24, Math.min(cap, view.dist * (1 + Math.sign(e.deltaY) * 0.08)));
     view.goal = null;
   }, { passive: false });
@@ -1337,17 +1478,18 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
     return hits.length ? figures.get(hits[0].object.userData.figureId) || null : null;
   }
 
+  let sized = "", undrawn = false;
   function resize() {
     const w = host.clientWidth || 800, h = host.clientHeight || 450;
-    renderer.setSize(w, h, false); camera.aspect = w / h;
+    // setting the size wipes the canvas, so only when it really changed
+    if (sized !== `${w}x${h}`) { sized = `${w}x${h}`; renderer.setSize(w, h, false); undrawn = true; }
     orient(w, h);
+    settling = true;
     if (framing === "overview") {
-      const g = overviewFit();
+      const g = overviewFit(span.goal, insets, upright ? -Math.PI / 2 : 0, fitted);
       camera.far = Math.max(camera.far, g.dist * 2.5);
-      view.goal = g;
-      // Snap on the first layout; later resizes and inset changes ease to the new fit.
-      if (!laidOut) { view.tx = g.tx; view.tz = g.tz; view.dist = g.dist; }
-    }
+      if (!laidOut) Object.assign(view, { tx: g.tx, tz: g.tz, dist: g.dist });   // snap on the first layout, ease later
+    } else if (view.goal) view.goal.el = plain;
     laidOut = true;
     camera.updateProjectionMatrix();
     if (typeof dustScale === "function") dustScale(h);
@@ -1369,11 +1511,13 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
       if (u >= 1) { world.remove(p.mesh); papers.splice(i, 1); if (p.onArrive) p.onArrive(); }
     }
   }
-  const selection = createSelection(world);
-  const mark = createMark(world);
-  const dust = createDust(world);
+  const selection = createSelection({ add: (g) => put(g, { at: settle }) });
+  const mark = createMark({ add: (g) => put(g, { at: settle }) });
+  // puffs are placed like the riders that raise them; the offset behind a rider is not stretched
+  const trail = (x, z, ox, oz) => { const q = settle(x, z); return [q[0] + ox / span.x, q[1] + oz / span.z]; };
+  const dust = createDust(world, { place: trail });
 
-  const foam = createDust(world, { color: 0xf7f4ec, rise: 0.12, size: 0.16 });
+  const foam = createDust(world, { place: trail, color: 0xf7f4ec, rise: 0.12, size: 0.16 });
 
   // ---- couriers: a rider takes the roads and trails; out to the warship a launch takes over at the pier
   const couriers = [];
@@ -1383,8 +1527,8 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
     const L = curve.getLength(), N = Math.max(8, Math.ceil(L / 0.3)), hs = [];
     for (let i = 0; i <= N; i++) { const q = curve.getPointAt(i / N); hs.push(kind === "boat" ? SEA_LEVEL : groundAt(q.x, q.z)); }
     const p0 = curve.getPointAt(0), t0 = curve.getTangentAt(0);
-    c.group.position.set(p0.x, hs[0], p0.z); c.group.rotation.y = Math.atan2(t0.x, t0.z); c.group.scale.setScalar(0.01);
-    world.add(c.group);
+    c.group.position.set(p0.x, hs[0], p0.z); c.group.rotation.y = heading(t0); c.group.scale.setScalar(0.01);
+    put(c.group, { at: settle });
     couriers.push({ ...c, kind, curve, L, hs, s: 0, age: 0, ph: 0, onArrive, done: false, endAge: 0, lastStep: 0 });
     while (couriers.length > 8) { const old = couriers.shift(); world.remove(old.group); if (!old.done && old.onArrive) old.onArrive(); }
   }
@@ -1417,7 +1561,7 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
       const y = c.hs[i0] + (c.hs[i1] - c.hs[i0]) * (fi - i0);
       const grp = c.group;
       grp.position.set(p.x, damp(grp.position.y, y, 14, dt), p.z);
-      let dy = Math.atan2(tg.x, tg.z) - grp.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      let dy = heading(tg) - grp.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       grp.rotation.y += dy * (1 - Math.exp(-(boat ? 4 : 8) * dt));
       const fa = c.flag.geometry.attributes.position;
       for (let k = 0; k < fa.count; k++) { const x = c.flagBase[k * 3]; fa.setZ(k, Math.sin(t * 12 + x * 14) * 0.05 * x * 3); }
@@ -1428,7 +1572,7 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
         c.body.position.y = Math.sin(t * 2.8) * 0.015;
         if (speed > 0.4 && c.age - c.lastStep > 0.06) {
           c.lastStep = c.age; const b = grp.rotation.y;
-          for (const sd of [-1, 1]) foam.puff(p.x - Math.sin(b) * 0.42 + Math.cos(b) * sd * 0.12, SEA_LEVEL - 0.03, p.z - Math.cos(b) * 0.42 - Math.sin(b) * sd * 0.12, 1);
+          for (const sd of [-1, 1]) foam.puff(p.x, SEA_LEVEL - 0.03, p.z, 1, -Math.sin(b) * 0.42 + Math.cos(b) * sd * 0.12, -Math.cos(b) * 0.42 - Math.sin(b) * sd * 0.12);
         }
       } else {
         // gallop: a rotary four-beat, stride about 1.5 board units
@@ -1446,7 +1590,7 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
         if (gait > 0.3 && c.ph - c.lastStep > Math.PI) {
           c.lastStep = c.ph;
           const back = grp.rotation.y;
-          (y > 1.9 ? foam : dust).puff(p.x - Math.sin(back) * 0.3, y, p.z - Math.cos(back) * 0.3, 2);
+          (y > 1.9 ? foam : dust).puff(p.x, y, p.z, 2, -Math.sin(back) * 0.3, -Math.cos(back) * 0.3);
         }
       }
       // in, hand over, out of sight
@@ -1466,44 +1610,48 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
     camera.lookAt(target); camera.updateMatrixWorld();
   }
   /** Overview: the whole board fitted into the stage minus the HUD insets, centred in that area. */
-  function overviewFit() {
+  function overviewFit(k, pad, az, el) {
     const W = host.clientWidth || 800, H = host.clientHeight || 450;
-    const ws = Math.max(80, W - insets.left - insets.right), hs = Math.max(80, H - insets.top - insets.bottom);
+    const ws = Math.max(80, W - pad.left - pad.right), hs = Math.max(80, H - pad.top - pad.bottom);
+    const was = { ...view }; Object.assign(view, { az, el });       // measured from there, then put back
     syncCamera(); // orientation only; the axes do not depend on the target
-    const portrait = view.az !== 0, at = portrait ? PORTRAIT_AT : OVERVIEW_AT;
-    const dist = Math.max(12, fitDistance(camera, at, portrait ? PORTRAIT_BOX : FRAME_BOX, 1.03, ws / W, hs / H));
+    const portrait = Math.abs(Math.sin(az)) > 0.7, box = spanBox(FRAME_BOX, k);   // the whole table, frame included, edge to edge
+    const at = (portrait ? PORTRAIT_AT : OVERVIEW_AT).clone(); at.x *= k.x; at.z *= k.z;
+    const dist = Math.max(12, fitDistance(camera, at, portrait ? spanBox(PORTRAIT_BOX, k) : box, 1.03, ws / W, hs / H));
     const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), tanH = tanV * camera.aspect;
     const r = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
     const u = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
     // put the board centre at the free area's centre: solve (C - T)·right = A, (C - T)·up = B on the ground
-    const A = (((insets.left + ws / 2) / W) * 2 - 1) * dist * tanH;
-    const B = (1 - ((insets.top + hs / 2) / H) * 2) * dist * tanV;
+    const A = (((pad.left + ws / 2) / W) * 2 - 1) * dist * tanH;
+    const B = (1 - ((pad.top + hs / 2) / H) * 2) * dist * tanV;
     const det = r.x * u.z - r.z * u.x || 1e-6;
     const a = (A * u.z - r.z * B) / det, b = (r.x * B - A * u.x) / det;
     // Perspective makes the near edge larger than the far one, so a fit that is symmetric about
     // the target leaves room at the far edge. Refine against the projected corners themselves:
     // scale to the free area and centre the projected box in it.
     let res = { tx: at.x - a, tz: at.z - b, dist };
-    const box = FRAME_BOX;                       // the whole table, frame included, edge to edge
     const corners = [];
     for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z));
-    const fx0 = (insets.left / W) * 2 - 1, fx1 = ((W - insets.right) / W) * 2 - 1;
-    const fy0 = 1 - ((H - insets.bottom) / H) * 2, fy1 = 1 - (insets.top / H) * 2;
-    const keep = { tx: view.tx, tz: view.tz, dist: view.dist }, p = new THREE.Vector3();
-    for (let i = 0; i < 4; i++) {
+    const fx0 = (pad.left / W) * 2 - 1, fx1 = ((W - pad.right) / W) * 2 - 1;
+    const fy0 = 1 - ((H - pad.bottom) / H) * 2, fy1 = 1 - (pad.top / H) * 2;
+    const p = new THREE.Vector3();
+    let room = 1;                                // free height over used height, once the width is filled
+    for (let i = 0; i < 6; i++) {
       Object.assign(view, res); syncCamera();
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const c of corners) { p.copy(c).project(camera); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+      room = ((x1 - x0) / (fx1 - fx0)) / ((y1 - y0) / (fy1 - fy0));
       const scale = Math.max((x1 - x0) / (fx1 - fx0), (y1 - y0) / (fy1 - fy0)) * 1.025;
       const A2 = ((x0 + x1) - (fx0 + fx1)) / 2 * res.dist * tanH, B2 = ((y0 + y1) - (fy0 + fy1)) / 2 * res.dist * tanV;
       res = { tx: res.tx + (A2 * u.z - r.z * B2) / det, tz: res.tz + (r.x * B2 - A2 * u.x) / det, dist: Math.max(12, res.dist * scale) };
     }
-    Object.assign(view, keep); syncCamera();
-    return res;
+    Object.assign(view, was); syncCamera();
+    return { ...res, el, room };
   }
   syncCamera();
   resize();
-  const ro = new ResizeObserver(resize);
+  // the observer runs after this frame was drawn: a canvas wiped now would show empty, so draw at once
+  const ro = new ResizeObserver(() => { resize(); if (undrawn && shown) { undrawn = false; syncCamera(); renderer.render(scene, camera); } });
   ro.observe(host);
   // Draw only while the board is on screen: a collapsed sidebar or a scrolled-away page costs nothing.
   let shown = true, running = true;
@@ -1515,7 +1663,30 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
   function frame() {
     if (!shown) { running = false; return; }
     const dt = Math.min(0.1, clock.getDelta()), t = clock.elapsedTime;
-    if (view.goal) { const g = view.goal; view.tx = damp(view.tx, g.tx, 6, dt); view.tz = damp(view.tz, g.tz, 6, dt); view.dist = damp(view.dist, g.dist, 6, dt); }
+    if (turn) {
+      turn.t = Math.min(1, turn.t + dt / TURN);
+      view.az = turn.from + (turn.to - turn.from) * turn.t * turn.t * (3 - 2 * turn.t);
+      orbit.pitch = turn.pitch * (1 - turn.t * turn.t * (3 - 2 * turn.t));
+      if (turn.t === 1) turn = null;
+    } else if (!orbit.held && orbit.vaz) {
+      view.az += orbit.vaz * dt; orbit.vaz *= Math.exp(-4.5 * dt); settling = true;      // it coasts a little after a push
+      if (Math.abs(orbit.vaz) < 0.02) orbit.vaz = 0;
+    }
+    const near = (a, b, tol = 0.002) => (Math.abs(a - b) < tol ? b : damp(a, b, 7, dt));
+    const to = aim(), spinning = !!turn || orbit.held || orbit.vaz !== 0;
+    if (span.x !== to.x || span.z !== to.z) setSpan(near(span.x, to.x), near(span.z, to.z));
+    if (spinning) shade();
+    if (framing === "overview" && settling) {
+      for (const q in pads) pads[q] = near(pads[q], insets[q], 0.3);
+      view.el = near(view.el, eye(fitted), 0.001);
+      view.goal = overviewFit(span, pads, view.az, view.el);
+      settling = spinning || span.x !== to.x || span.z !== to.z || view.el !== eye(fitted) || Object.keys(pads).some((q) => pads[q] !== insets[q]);
+    }
+    if (view.goal) {
+      // a close-up glides in and out; an overview that follows its window keeps up with it
+      const g = view.goal; pace = damp(pace, framing !== "overview" ? 6 : spinning ? 40 : 18, 4, dt);
+      view.tx = damp(view.tx, g.tx, pace, dt); view.tz = damp(view.tz, g.tz, pace, dt); view.dist = damp(view.dist, g.dist, pace, dt); if (framing !== "overview") view.el = damp(view.el, eye(g.el), 6, dt);
+    } else if (turn) view.el = damp(view.el, eye(plain), 6, dt);
     syncCamera();
     figures.forEach((f) => f.update(dt, t));
     selection.update(dt, t);
@@ -1526,9 +1697,9 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
     {
       // the patrol boat's circuit, and the transport that sails once the flag is up
       const u = (t * 0.02) % 1, q = patrolPath.getPointAt(u), tg = patrolPath.getTangentAt(u), pg = patrol.group;
-      pg.position.set(q.x, SEA_LEVEL, q.z); pg.rotation.y = Math.atan2(tg.x, tg.z);
+      pg.position.set(q.x, SEA_LEVEL, q.z); pg.rotation.y = heading(tg);
       patrol.body.rotation.x = -0.06; patrol.body.rotation.z = Math.sin(t * 2.1) * 0.035; patrol.body.position.y = Math.sin(t * 2.7) * 0.015;
-      if (t - wake.patrol > 0.08) { wake.patrol = t; foam.puff(q.x - Math.sin(pg.rotation.y) * 0.45, SEA_LEVEL - 0.03, q.z - Math.cos(pg.rotation.y) * 0.45, 1); }
+      if (t - wake.patrol > 0.08) { wake.patrol = t; foam.puff(q.x, SEA_LEVEL - 0.03, q.z, 1, -Math.sin(pg.rotation.y) * 0.45, -Math.cos(pg.rotation.y) * 0.45); }
       const leaving = P.delivery && P.delivery.state.raised;
       trip.u = leaving ? Math.min(1, trip.u + dt / 10) : 0;
       if (!trip.u) {
@@ -1536,9 +1707,9 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
         transport.scale.setScalar(1); transport.visible = true;
       } else {
         const e = trip.u * trip.u * (3 - 2 * trip.u), q2 = trPath.getPointAt(e), t2 = trPath.getTangentAt(e);
-        transport.position.set(q2.x, SEA_LEVEL + Math.sin(t * 1.6) * 0.025, q2.z); transport.rotation.set(-0.03, Math.atan2(t2.x, t2.z), Math.sin(t * 1.1) * 0.03);
+        transport.position.set(q2.x, SEA_LEVEL + Math.sin(t * 1.6) * 0.025, q2.z); transport.rotation.set(-0.03, heading(t2), Math.sin(t * 1.1) * 0.03);
         const k = 1 - sstep(0.78, 1, e); transport.scale.setScalar(Math.max(0.001, k)); transport.visible = k > 0.002;
-        if (k > 0.2 && t - wake.tr > 0.07) { wake.tr = t; const b = transport.rotation.y; foam.puff(q2.x - Math.sin(b) * 1.5, SEA_LEVEL - 0.03, q2.z - Math.cos(b) * 1.5, 2); }
+        if (k > 0.2 && t - wake.tr > 0.07) { wake.tr = t; const b = transport.rotation.y; foam.puff(q2.x, SEA_LEVEL - 0.03, q2.z, 2, -Math.sin(b) * 1.5, -Math.cos(b) * 1.5); }
       }
     }
     mark.update(dt, t);
@@ -1547,7 +1718,7 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
     lamp.material.emissiveIntensity = 0.9 + 0.6 * Math.max(0, Math.sin(t * 1.6));
     animatePosts(P, dt, t);
     hooks.forEach((h) => h(dt, t));
-    renderer.render(scene, camera);
+    renderer.render(scene, camera); undrawn = false;
     raf = requestAnimationFrame(frame);
   }
   raf = requestAnimationFrame(frame);
@@ -1562,21 +1733,19 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
       tmpV.set(x, y, z).project(camera);
       return { x: (tmpV.x + 1) / 2 * host.clientWidth, y: (1 - tmpV.y) / 2 * host.clientHeight };
     },
-    figureScreen(f, h = 1.3) { const p = f.group.position; return this.screen(p.x, p.y + h, p.z); },
-    /** Ease the camera onto a point. screenX (-1..1) is where the point should land horizontally,
+    figureScreen(f, h = 1.3) { const p = f.group.position, q = settle(p.x, p.z); return this.screen(q[0] * span.x, p.y + h, q[1] * span.z); },
+    /** Ease the camera onto a board point. screenX (-1..1) is where the point should land horizontally,
      *  e.g. -0.5 = the centre of the left half, clear of a dossier on the right. */
-    focus(x, z, dist = 26, screenX = 0) {
-      framing = "focus";
+    focus(bx, bz, dist = 26, screenX = 0) {
+      const q = settle(bx, bz), x = q[0] * span.x, z = q[1] * span.z;
+      framing = "focus"; pace = 6;
       const halfW = dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
       const [rx, rz] = groundRight(), [ax, az] = groundAway();
-      view.goal = { tx: x - screenX * halfW * rx - 0.8 * ax, tz: z - screenX * halfW * rz - 0.8 * az, dist };
+      view.goal = { tx: x - screenX * halfW * rx - 0.8 * ax, tz: z - screenX * halfW * rz - 0.8 * az, dist, el: plain };
     },
     overview() {
-      framing = "overview";
-      const g = overviewFit();
-      camera.far = Math.max(camera.far, g.dist * 2.5);
-      camera.updateProjectionMatrix();
-      view.goal = g;
+      if (framing !== "overview") pace = 6;
+      framing = "overview"; settling = true;
     },
     /** Room taken by HUD chrome over the stage, in CSS px; the overview refits around it. */
     setInsets(next) { insets = { ...insets, ...next }; resize(); },
@@ -1608,6 +1777,9 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
     },
     portrait: (f, size) => renderPortrait(renderer, f, size),
     get gestures() { return gestures; },
+    /** Turned, tilted or moved by hand, and how to undo it. */
+    get turned() { return framing === "user" || (!turn && (Math.abs(off()) > 0.04 || Math.abs(orbit.pitch) > 0.04)); },
+    front,
     /** A figure for this actor, creating one on its role's bench when the role has a post. */
     ensureFigure(actor) {
       if (!actor || !actor.model) return null;
@@ -1628,7 +1800,7 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
       f.place(post.x + hx, post.y, post.z + hz);
       f.home = [post.x + hx, post.y, post.z + hz]; f.post = post; f.workSlot = null;
       f.faceToward(post.x, post.z + 6);
-      world.add(f.group); figures.set(id, f);
+      put(f.group, { at: settle }); figures.set(id, f);
       return f;
     },
     /** A paper sheet arcing between two world points. Reduced motion delivers at once. */
@@ -1640,8 +1812,9 @@ export function createTable(host, { roster = [], onPick, onHover } = {}) {
       sheet.add(mesh(paperGeo, mat(C.paper), { cast: true }));
       sheet.add(mesh(stripeGeo, mat(tint, { roughness: 0.6 }), { y: 0.016, cast: false }));
       sheet.position.set(fromXYZ[0], fromXYZ[1], fromXYZ[2]);
-      world.add(sheet);
-      papers.push({ mesh: sheet, a: fromXYZ, b: toXYZ, t0: clock.elapsedTime, onArrive });
+      put(sheet);
+      const at = ([x, y, z]) => { const q = settle(x, z); return [q[0], y, q[1]]; };
+      papers.push({ mesh: sheet, a: at(fromXYZ), b: at(toXYZ), t0: clock.elapsedTime, onArrive });
     },
     /** Depot field-report board. `lines` are the rows under the title. */
     drawReport(lines, title = "Field report") {
@@ -1854,7 +2027,7 @@ function buildCourier(color, seed) {
 }
 
 /** Puffs of sand kicked up behind the hooves. */
-function createDust(world, { color = 0xd9c59c, rise = 1, size: base = 0.12 } = {}) {
+function createDust(world, { place, color = 0xd9c59c, rise = 1, size: base = 0.12 } = {}) {
   const N = 160, pos = new Float32Array(N * 3), alpha = new Float32Array(N), size = new Float32Array(N);
   const vel = new Float32Array(N * 3), age = new Float32Array(N).fill(9), life = new Float32Array(N).fill(1);
   const geo = new THREE.BufferGeometry();
@@ -1876,7 +2049,8 @@ function createDust(world, { color = 0xd9c59c, rise = 1, size: base = 0.12 } = {
   let next = 0;
   return {
     material,
-    puff(x, y, z, n = 3) {
+    puff(px, y, pz, n = 3, ox = 0, oz = 0) {
+      const [x, z] = place(px, pz, ox, oz);
       for (let k = 0; k < n; k++) {
         const i = next; next = (next + 1) % N;
         pos[i * 3] = x + (Math.random() - 0.5) * 0.15; pos[i * 3 + 1] = y + 0.05; pos[i * 3 + 2] = z + (Math.random() - 0.5) * 0.15;

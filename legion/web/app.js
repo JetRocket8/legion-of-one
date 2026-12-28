@@ -4,10 +4,10 @@
  * Replays run on a "virtual" clock where long silences are shortened, so a ten-minute mission
  * still reads as a story; the clock on screen always shows real mission time.
  */
-import { createTable } from "./table3d.js?v=23";
-import { createChoreo } from "./choreo.js?v=5";
-import { computeStats, renderDossier, figureId } from "./dossier.js?v=17";
-import { lang, forcedLang, chooseLang, setLang, applyStatic, L, nameOf, roleWord, goalText } from "./i18n.js?v=4";
+import { createTable } from "./table3d.js?v=27";
+import { createChoreo } from "./choreo.js?v=7";
+import { computeStats, renderDossier, figureId } from "./dossier.js?v=19";
+import { lang, forcedLang, chooseLang, setLang, applyStatic, L, nameOf, roleWord, goalText } from "./i18n.js?v=6";
 
 const $ = (id) => document.getElementById(id);
 const css = getComputedStyle(document.documentElement);
@@ -128,11 +128,16 @@ const priors = new Map();
 function fitBoard() {
   if (!table) return;
   const vw = innerWidth, vh = innerHeight;
-  const r = rail.getBoundingClientRect(), tl = tlBar.getBoundingClientRect(), rib = ribbon.getBoundingClientRect();
+  const r = rail.getBoundingClientRect(), rib = ribbon.getBoundingClientRect();
+  // the bar at its resting height: a third line of text grows over the board, it does not push it
+  const now = $("now"), rest = parseFloat(getComputedStyle(now).minHeight) || now.offsetHeight;
+  const tl = { top: tlBar.getBoundingClientRect().top + Math.max(0, now.clientHeight - rest - 8) };
   table.setInsets(isNarrow()
-    ? { top: r.bottom + 4, bottom: vh - tl.top + 4, left: 4, right: 4 }
-    : { top: 52, bottom: vh - tl.top + 4, left: r.right - 24, right: Math.max(0, vw - rib.left - (vw >= 1280 ? 170 : 70)) });
+    ? { top: r.bottom, bottom: vh - tl.top + 2, left: 2, right: 2 }
+    : { top: 46, bottom: vh - tl.top + 2, left: r.right - 24, right: Math.max(0, vw - rib.left - (vw >= 1280 ? 170 : 70)) });
 }
+// what sits above the bar on narrow screens follows its height
+if (typeof ResizeObserver === "function") new ResizeObserver(() => document.body.style.setProperty("--bar", `${tlBar.offsetHeight}px`)).observe(tlBar);
 function unmount() {
   if (table) { try { table.destroy(); } catch (e) { /* gone */ } }
   table = null; choreo = null;
@@ -554,6 +559,7 @@ function squadHtml() {
   return `<h2>${T.panels.squad}</h2>${rows ? `<ul class="rows">${rows}</ul><p class="hint">${T.squadHint}</p>` : `<p class="empty">${T.squadEmpty}</p>`}`;
 }
 drawer.addEventListener("click", (ev) => {
+  if (ev.target.closest("[data-new]")) { openComposer(); return; }
   const fb = ev.target.closest("[data-fig]");
   if (fb) { openDossierById(fb.dataset.fig); return; }
   const mb = ev.target.closest("[data-src]");
@@ -582,6 +588,8 @@ function missionsHtml() {
   const row = (key, title, sub, st, stCls = "") => `<li><button class="pick press" type="button" data-src="${esc(key)}" aria-current="${key === cur || (src.kind === "log" && key === `live:${src.id}`)}"><i class="dot" style="--rc:var(--brass)"></i><span><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="st ${stCls}">${esc(st)}</span></button></li>`;
   const T = L();
   let out = `<h2>${T.panels.missions}</h2>`;
+  // Most missions come from the agent the user already talks to; sending one from here is the spare way in.
+  if (!embedded) out += `<button class="btn btn-ghost new-mission press" type="button" data-new>${T.newMission}</button>`;
   if (server) {
     if (missionsData.live.length) out += `<h3>${T.liveH}</h3><ul class="rows">${missionsData.live.map((m) => row(`live:${m.id}`, m.task || m.id, whenOf(m.id), T.live, "live")).join("")}</ul>`;
     const logs = missionsData.logs.filter((l) => !missionsData.live.some((m) => m.id === l.id));
@@ -803,7 +811,9 @@ function target(c, i, now, H) {
     : { x: 14 * Math.sin(i * 0.7 + T * 0.45), y: slotY, z: -i * 22,
         rx: 62 + 3 * Math.sin(T * 0.6 + i * 0.5), ry: 7 * Math.sin(T * 0.3 + i * 0.7), rz: -11 + 3 * Math.sin(T * 0.4 + i * 0.6), s: 1 - i * 0.03, o: fade, w: 1 };
 }
+$("front").addEventListener("click", () => { if (table) table.front(); });
 function animateCards(now, dt) {
+  if (table && $("front").hidden === table.turned) $("front").hidden = !table.turned;
   const H = ribbon.clientHeight, T = now / 1000, a = 1 - Math.exp(-dt * 8), still = reduceQ.matches;
   cards.forEach((c, i) => {
     const g = target(c, i, now, H);
@@ -870,13 +880,13 @@ function closeDossier(restore) {
 
 // ---------------------------------------------------------------- new mission
 const composer = $("composer");
-$("newBtn").addEventListener("click", () => {
+function openComposer() {
   $("composerBody").hidden = !server; $("composerOffline").hidden = !!server;
   $("composerLede").hidden = !server;
   $("composerErr").textContent = "";
   composer.showModal();
   if (server) $("taskInput").focus();
-});
+}
 composer.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => composer.close()));
 composer.addEventListener("click", (ev) => { if (ev.target === composer) composer.close(); });
 $("missionForm").addEventListener("submit", async (ev) => {
