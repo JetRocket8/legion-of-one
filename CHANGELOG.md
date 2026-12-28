@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-27
+
 ### Fixed
 - Codex CLI: the setup guide now covers trusting the hooks (Codex skips them until you do) and
   closing a mission when you interrupt Codex or quit.
