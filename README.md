@@ -7,7 +7,7 @@
 result against acceptance criteria and sends it back if it falls short. You watch every step live
 on a 3D sand table. It runs on free tiers with your own keys.
 
-![A recorded mission on the sand table: a scout is knocked out and another steps in, results travel by courier, the auditor sends the draft back, and the squad delivers with one gap noted](https://raw.githubusercontent.com/JetRocket8/legion-of-one/main/docs/images/demo.gif)
+![A recorded mission on the sand table: a scout is knocked out and another steps in, results travel by courier, the table is turned all the way round, the auditor sends the draft back, and the squad delivers with one gap noted](https://raw.githubusercontent.com/JetRocket8/legion-of-one/main/docs/images/demo.gif)
 
 Use it from the command line, over HTTP, as an OpenAI-compatible model, or as an **MCP server**
 inside Claude, Cursor and other agents.

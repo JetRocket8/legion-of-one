@@ -6,7 +6,7 @@
 再由另一个家族的审计官按验收标准检查结果，不合格就退回修改。每一步都在三维沙盘上实时上演。
 用你自己的 key，免费额度就能跑。
 
-![沙盘上的一次任务录像：侦察兵被击倒，另一位顶上，传令兵送交成果，审计官退回初稿，最后交付并注明一处缺口](https://raw.githubusercontent.com/JetRocket8/legion-of-one/main/docs/images/demo.gif)
+![沙盘上的一次任务录像：侦察兵被击倒，另一位顶上，传令兵送交成果，沙盘转了一整圈，审计官退回初稿，最后交付并注明一处缺口](https://raw.githubusercontent.com/JetRocket8/legion-of-one/main/docs/images/demo.gif)
 
 可以在命令行里用，用 HTTP 调，当成兼容 OpenAI 的模型接入，也可以作为 **MCP 服务**接进 Claude、Cursor 等智能体。
 
