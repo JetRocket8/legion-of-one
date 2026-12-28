@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
 ### Added
 - Turn the sand table with the mouse, all the way round. Right drag or Shift moves it, the wheel zooms, and a small button brings the front back.
 
