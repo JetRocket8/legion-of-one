@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
 ### Added
 - Sand table: pinch, move and twist with two fingers; the wheel zooms toward the pointer; `Shift` with the arrows turns the board, `+` and `−` zoom, `0` shows the front.
 - Point at the timeline to read the sentence at that moment. Rows of the Timeline panel jump there.
