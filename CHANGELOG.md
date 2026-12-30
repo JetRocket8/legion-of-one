@@ -5,6 +5,44 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Sand table: pinch, move and twist with two fingers; the wheel zooms toward the pointer; `Shift` with the arrows turns the board, `+` and `−` zoom, `0` shows the front.
+- Point at the timeline to read the sentence at that moment. Rows of the Timeline panel jump there.
+- The last card opens the result, and a first visit gets one short hint on how to turn the board.
+- A mission that cannot be loaded says so and offers the list of missions.
+- Copy the result with one button.
+- Switch between English and Chinese under Missions. The page remembers it.
+- Watching several agents: a mission that starts while another is still running waits behind a button, and the page moves on by itself when the first one ends.
+- `legion check` names keys you have set but do not use, and says which single key is enough to start.
+
+### Changed
+- New light, materials and case: a warm lamp with a soft pool of light, sand with worn roads, rock and snow with real edges, clearer water, a walnut frame. It costs the graphics card no more than before.
+- Cards on the right stand nearly upright and can be read: the newest in full, headlines of up to five older ones above it.
+- In tall, thin panels soldiers and posts turn to face you, one wide card shows at a time, and a profile rises from below so its soldier stays in view.
+- The view you set by hand is kept. Moves start softly and never overshoot, and lines and cards wait their turn instead of flashing past.
+- Text on glass is much easier to read over snow and sand.
+- Results show numbered lists, tables, code and task lists properly.
+- A profile no longer gives a score after a single good moment.
+- The squad asks one question at a time and says how many there are. The question survives a reload, and the tab title says that you are being asked.
+- Missions you sent yourself come first in the list; what your agents did has its own heading.
+- A failed mission says why, on the last card and in the result, and the board no longer celebrates it.
+- A recorded demo is labelled as one, and the first visit says how to send your own mission.
+- One set of names for the squad in Chinese, on the page, in reports and in the guide.
+
+### Fixed
+- Switching missions no longer leaves the previous board in memory, and the page recovers when the graphics driver resets.
+- A paused page comes to rest and stops using the graphics card.
+- The profile no longer blinks or loses its place while a mission runs, and panels are no longer covered by cards.
+- Large squads: every role gets a place on the board.
+- When Legion stops or restarts, the page says so, holds the clock and connects again. Before, it went on as if the mission were running.
+- `Ctrl+C` stops `legion serve` at once, even while a page is open.
+- Access token: `Enter` unlocks, a wrong token is named and not kept, and Cancel is respected.
+- `Space` plays and pauses after a click on the timeline, and a quick tap on it always works.
+- A page that follows an agent shows the newest mission after a reload, not the one it showed before.
+- Typing in another app is no longer interrupted when an embedded page shows a question.
+- A mission reported by an agent that went away is closed after a while even when nothing else reports.
+- Mission ids use UTC, so the list stays in order when the clock changes.
+
 ## [0.2.0] - 2026-12-27
 
 ### Added

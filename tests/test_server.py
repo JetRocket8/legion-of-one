@@ -1,12 +1,14 @@
 import json
+import tempfile
 import time
 import unittest
+from pathlib import Path
 
 import httpx
 from fastapi.testclient import TestClient
 
 from legion.runtime import Runtime
-from legion.server import create_app, split_conversation
+from legion.server import _ends, create_app, split_conversation
 
 from fakes import FakeProvider, install_fake_tools, make_config
 
@@ -89,10 +91,25 @@ class ServerTest(unittest.TestCase):
         entry = next(l for l in logs if l["id"] == mid)
         self.assertEqual(entry["status"], "accomplished")
         self.assertEqual(entry["task"], "Compare A and B")
+        self.assertEqual(entry["source"], "legion")
         body = self.client.get(f"/v1/logs/{mid}").text
         events = [json.loads(l) for l in body.splitlines() if l.strip()]
         self.assertEqual(events[-1]["type"], "mission.finished")
         self.assertIn("FINAL DRAFT", events[-1]["data"]["text"])    # replay can show the result
+        self.assertEqual(entry["started"], events[0]["ts"])
+        live = next(m for m in self.client.get("/v1/missions").json()["missions"] if m["id"] == mid)
+        self.assertEqual(live["started"], events[0]["ts"])
+
+    def test_the_ends_of_a_long_log_are_found_without_reading_it_all(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "m.jsonl"
+            for tail in ("x" * 10, "é" * 200_000):
+                p.write_text('{"a": 1}\n' + '{"b": 2}\n' * 30_000 + tail + "\n\n", encoding="utf-8")
+                self.assertEqual(_ends(p), ('{"a": 1}', tail))
+            p.write_text('{"a": 1}\n', encoding="utf-8")
+            self.assertEqual(_ends(p), ('{"a": 1}', '{"a": 1}'))
+            p.write_text("", encoding="utf-8")
+            self.assertEqual(_ends(p), ("", ""))
 
     def test_log_ids_cannot_escape_the_log_dir(self):
         for bad in ("..%2F..%2Fetc%2Fpasswd", "m_x", "m_20261123-111646_405700.jsonl", "..", "legion.yaml"):

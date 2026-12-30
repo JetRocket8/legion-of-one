@@ -74,16 +74,44 @@ def _sse(ev) -> str:
     return f"id: {ev.seq}\nevent: {ev.type}\ndata: {ev.to_json()}\n\n"
 
 
+def _ends(p: Path) -> tuple[str, str]:
+    """The first and the last line of a log, without reading what lies between them."""
+    with p.open("rb") as f:
+        first = f.readline()
+        size, step, tail = f.seek(0, 2), 65536, b""
+        while True:
+            at = max(0, size - step)
+            f.seek(at)
+            tail = f.read(size - at).rstrip()
+            if at == 0 or b"\n" in tail:
+                break
+            step *= 4
+    return first.decode("utf-8").strip(), tail.rsplit(b"\n", 1)[-1].decode("utf-8").strip()
+
+
 def create_app(rt: Runtime) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app):
+        sweeper = asyncio.create_task(sweep())
         yield
+        sweeper.cancel()
         await rt.aclose()
 
     app = FastAPI(title="Legion of One", version=__version__, lifespan=lifespan)
     token = os.environ.get("LEGION_TOKEN", "")
     # More app pages that may follow the feed, e.g. LEGION_ORIGINS="myapp://app,http://studio.local:3000"
     extra_origins = {o.strip().rstrip("/") for o in os.environ.get("LEGION_ORIGINS", "").split(",") if o.strip()}
+    def close_silent() -> None:
+        now = time.monotonic()
+        for m in [m for m in rt.missions.values() if getattr(m, "external", False) and m.stale(now)]:
+            m.abandon()
+
+    async def sweep() -> None:
+        """A mission whose program went away is closed even when nothing else reports."""
+        while True:
+            await asyncio.sleep(60)
+            close_silent()
+
     background: set[asyncio.Task] = set()
     feed: list[asyncio.Queue] = []
 
@@ -136,18 +164,15 @@ def create_app(rt: Runtime) -> FastAPI:
         out = []
         files = sorted(logs_dir().glob("m_*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)
         for p in files[: max(1, min(limit, 200))]:
-            first = last = None
-            with p.open(encoding="utf-8") as f:
-                for ln in f:
-                    if ln.strip():
-                        last = ln
-                        first = first or ln
             try:
-                task = json.loads(first)["data"].get("task", "") if first else ""
+                first, last = _ends(p)
+                head = json.loads(first) if first else {}
+                task = head["data"].get("task", "") if head else ""
                 end = json.loads(last) if last else {}
-            except (ValueError, KeyError):
+            except (OSError, ValueError, KeyError):
                 continue
-            out.append({"id": p.stem, "task": task[:160],
+            out.append({"id": p.stem, "task": task[:160], "started": head.get("ts"),
+                        "source": (head.get("data") or {}).get("source") or "legion",
                         "status": end.get("data", {}).get("status") if end.get("type") == "mission.finished"
                         else ("running" if p.stem in rt.missions and rt.missions[p.stem].result is None
                               else "incomplete")})
@@ -184,6 +209,7 @@ def create_app(rt: Runtime) -> FastAPI:
     @app.get("/v1/missions", dependencies=[Depends(auth)])
     async def list_missions():
         return {"missions": [{"id": mid, "task": m.task[:120], "source": getattr(m, "source", "legion"),
+                              "started": m.bus.history[0].ts if m.bus.history else None,
                               "status": m.result.status if m.result else "running"}
                              for mid, m in reversed(rt.missions.items())]}
 
@@ -240,9 +266,7 @@ def create_app(rt: Runtime) -> FastAPI:
 
     @app.post("/v1/ingest", dependencies=[Depends(auth)])
     async def ingest(body: dict):
-        now = time.monotonic()
-        for old in [m for m in rt.missions.values() if getattr(m, "external", False) and m.stale(now)]:
-            old.abandon()
+        close_silent()
         try:
             mid, source, events = check_batch(body)
             m = rt.missions.get(mid)

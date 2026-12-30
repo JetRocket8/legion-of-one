@@ -1,5 +1,7 @@
 import asyncio
+import datetime as dt
 import json
+import time
 import unittest
 
 import httpx
@@ -7,7 +9,7 @@ import httpx
 from legion.crew import Crew
 from legion.events import EventBus, load_jsonl
 from legion.ledger import Ledger
-from legion.mission import ACCOMPLISHED, FAILED, WITH_GAPS, Mission
+from legion.mission import ACCOMPLISHED, FAILED, WITH_GAPS, Mission, new_mission_id
 from legion.render import line
 from legion.upstream import Upstream
 
@@ -171,6 +173,49 @@ class MissionTest(unittest.IsolatedAsyncioTestCase):
         ans = next(e for e in m.bus.history if e.type == "question.answered")
         self.assertFalse(ans.data["auto"])
         self.assertNotIn("Assumptions", r.text)
+
+    TWO = [{"id": "q1", "text": "Which market?", "options": ["China", "Brazil"], "default": "Brazil"},
+           {"id": "q2", "text": "How long?", "options": ["Short", "Long"], "default": "Short"}]
+
+    async def test_two_questions_are_asked_one_after_the_other(self):
+        self.fake.script["plan"] = lambda b, n: msg(json.dumps(dict(PLAN, questions=self.TWO)))
+        cfg = make_config(config_dict(questions={"enabled": True, "max": 2, "timeout_s": 5}))
+        up = Upstream(httpx.MockTransport(self.fake))
+        m = Mission(cfg, up, Ledger(cfg), "Compare A and B", interactive=True)
+        q = m.bus.subscribe()
+        started = time.monotonic()
+        task = asyncio.create_task(m.run())
+        while (ev := await q.get()) is not None:
+            if ev.type == "question.asked":
+                self.assertEqual((ev.data["number"], ev.data["of"]), (int(ev.data["id"][1]), 2))
+                self.assertTrue(m.answer(ev.data["id"], {"q1": "China", "q2": "Long"}[ev.data["id"]]))
+        r = await task
+        await up.aclose()
+        self.assertLess(time.monotonic() - started, 4)          # nobody waits for the countdown
+        order = [(e.type, e.data["id"]) for e in m.bus.history if e.type.startswith("question.")]
+        self.assertEqual(order, [("question.asked", "q1"), ("question.answered", "q1"),
+                                 ("question.asked", "q2"), ("question.answered", "q2")])
+        self.assertEqual([e.data["answer"] for e in m.bus.history if e.type == "question.answered"], ["China", "Long"])
+        self.assertNotIn("Assumptions", r.text)
+
+    async def test_one_unanswered_question_settles_the_rest(self):
+        self.fake.script["plan"] = lambda b, n: msg(json.dumps(dict(PLAN, questions=self.TWO)))
+        cfg = make_config(config_dict(questions={"enabled": True, "max": 2, "timeout_s": 0.4}))
+        started = time.monotonic()
+        m, r = await self.run_mission(cfg, interactive=True)
+        self.assertLess(time.monotonic() - started, 0.8)        # one countdown, not two
+        self.assertIn("How long? → Short", r.text)
+        self.assertIn("you did not answer these", r.text)
+
+    async def test_switched_off_questions_do_not_blame_the_user(self):
+        self.fake.script["plan"] = lambda b, n: msg(json.dumps(dict(PLAN, questions=self.TWO)))
+        m, r = await self.run_mission(interactive=False)
+        self.assertIn("questions were switched off", r.text)
+        self.assertNotIn("did not answer", r.text)
+
+    def test_mission_ids_carry_utc(self):
+        stamp = dt.datetime.strptime(new_mission_id()[2:17], "%Y%m%d-%H%M%S").replace(tzinfo=dt.timezone.utc)
+        self.assertLess(abs((dt.datetime.now(dt.timezone.utc) - stamp).total_seconds()), 5)
 
     async def test_non_interactive_never_waits(self):
         plan = dict(PLAN, questions=[{"id": "q1", "text": "Which?", "options": ["a", "b"], "default": "b"}])

@@ -220,7 +220,7 @@ def doctor(config: str | None, fix: bool, quiet: bool, profiles: list[str] | Non
 
     from .config import ConfigError, load_config
 
-    rows: list[tuple[bool, str, str]] = []
+    rows: list[tuple[bool | None, str, str]] = []      # None: worth knowing, not a fault
     host, port = "127.0.0.1", 8788
     if not (quiet and profiles):            # the Harness guard only looks at the plugin
         try:
@@ -237,9 +237,9 @@ def doctor(config: str | None, fix: bool, quiet: bool, profiles: list[str] | Non
         except httpx.HTTPError:
             rows.append((False, "server", f"nothing at {url}; start it with `legion serve` or `legion service install`"))
         state = service_state()
-        rows.append((state == "running", "service", {"running": "installed and running",
+        rows.append(({"running": True, "installed": False}.get(state), "service", {"running": "installed and running",
                                                      "installed": "installed, not running (see data/logs/legion.log)",
-                                                     "absent": "not installed; `legion service install` keeps it running"}[state]))
+                                                     "absent": "not installed (optional); `legion service install` keeps the server running"}[state]))
     targets = [Path(p) for p in profiles] if profiles else [p for p in dsh_profiles() if dsh_wants(p)]
     changed = []
     for prof in targets:
@@ -261,6 +261,6 @@ def doctor(config: str | None, fix: bool, quiet: bool, profiles: list[str] | Non
         msg = "Legion put its plugin back after an update. Restart DeepSeek Harness to see it."
         subprocess.run(["osascript", "-e", f'display notification "{msg}" with title "Legion of One"'], capture_output=True)
     for ok, name, note in rows:
-        if not quiet or not ok or "repaired" in note:
-            print(f"{'ok  ' if ok else 'FAIL'}  {name:<18} {note}")
-    return 0 if all(ok for ok, _, _ in rows) else 1
+        if not quiet or ok is False or "repaired" in note:
+            print(f"{'note' if ok is None else 'ok  ' if ok else 'FAIL'}  {name:<18} {note}")
+    return 0 if all(ok is not False for ok, _, _ in rows) else 1

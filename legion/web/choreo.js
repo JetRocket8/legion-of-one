@@ -3,7 +3,7 @@
  * Pure staging: figures walk, work, fall and salute; couriers ride work between posts.
  * apply(ev, live): live events animate; replayed ones (a seek) land in their end state at once.
  */
-import { zh } from "./i18n.js?v=6";
+import { L } from "./i18n.js?v=7";
 
 export function createChoreo(table, { roleHex }) {
   let jobs = [];            // { at, fn, f, token }  delayed steps, cancelled when the figure is re-armed
@@ -155,23 +155,19 @@ export function createChoreo(table, { roleHex }) {
         break;
       case "mission.finished":
         if (posts.delivery) {
-          const from = posts.auditor && posts.auditor.state.pile ? "auditor" : "strategist";
-          ride(from, "delivery", roleHex("strategist"), () => { posts.delivery.state.raised = true; });
+          const from = posts.auditor && posts.auditor.state.pile ? "auditor" : "strategist", failed = d.status === "failed";
+          if (!failed) ride(from, "delivery", roleHex("strategist"), () => { posts.delivery.state.raised = true; });      // nothing to deliver, no flag
           let rank = 0;
           table.figures.forEach((x) => {
             arm(x);
             if (x.pose === "knocked") return;
-            const wait = lag(rank++, 90);
-            x.workSlot = null; x.setProp(null); x.setPose(wait ? "stand" : "salute");
+            const wait = failed ? 0 : lag(rank++, 90);
+            x.workSlot = null; x.setProp(null); x.setPose(wait || failed ? "stand" : "salute");
             if (wait) later(wait, () => x.setPose("salute"), x);
             const p = x.group.position; x.place(p.x, p.y, p.z);
           });
           Object.values(posts).forEach(refreshActive);
-          const rows = zh()
-            ? [`${d.calls} 次调用`, `${d.tool_runs} 次工具`, `${Math.round(d.seconds)} 秒`]
-            : [`${d.calls} calls`, `${d.tool_runs} tool runs`, `${Math.round(d.seconds)} s`];
-          if (d.criteria_total) rows.push(zh() ? `${d.criteria_met}/${d.criteria_total} 条标准达成` : `${d.criteria_met}/${d.criteria_total} criteria met`);
-          table.drawReport(rows, zh() ? "战报" : "Field report");
+          table.drawReport(L().board.rows(d), L().board.title);
         }
         break;
       default: break;

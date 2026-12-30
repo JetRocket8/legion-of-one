@@ -80,7 +80,8 @@ NO_TOOL_NUDGE = ("You did not use any tool, so the above was written from memory
 
 
 def new_mission_id() -> str:
-    return f"m_{dt.datetime.now():%Y%m%d-%H%M%S}_{secrets.token_hex(3)}"
+    """The time in it is UTC, so every page can show it in the reader's own time."""
+    return f"m_{dt.datetime.now(dt.timezone.utc):%Y%m%d-%H%M%S}_{secrets.token_hex(3)}"
 
 
 def _zh(text: str) -> bool:
@@ -152,26 +153,22 @@ class Mission:
         wait = self.interactive and qconf.get("on_timeout") == "wait"
         timeout = None if wait else float(qconf.get("timeout_s", 60))
         loop = asyncio.get_running_loop()
-        for q in qs:
-            self._answers[q.id] = loop.create_future()
+        clar, assumed = [], []
+        here = self.interactive                 # one unanswered question means nobody is there: the rest take their defaults
+        for n, q in enumerate(qs, 1):
+            fut = self._answers[q.id] = loop.create_future()
             self.bus.emit("question.asked", actor(self.cfg.strategist, strategist), id=q.id, text=q.text,
                           options=q.options, default=q.default, allow_other=q.allow_other,
                           timeout_s=timeout, on_timeout="wait" if wait else "decide",
-                          interactive=self.interactive)
-        answers: dict[str, tuple[str, bool]] = {}
-        if self.interactive:
-            futs = {q.id: self._answers[q.id] for q in qs}
-            done, _ = await asyncio.wait(futs.values(), timeout=timeout)
-            for q in qs:
-                f = futs[q.id]
-                answers[q.id] = (f.result(), False) if f in done else (q.default, True)
-        else:
-            answers = {q.id: (q.default, True) for q in qs}
-        clar, assumed = [], []
-        for q in qs:
-            ans, auto = answers[q.id]
+                          interactive=here, number=n, of=len(qs))
+            ans, auto = q.default, True
+            if here:
+                try:
+                    ans, auto = await asyncio.wait_for(fut, timeout), False
+                except asyncio.TimeoutError:
+                    here = False
             self.bus.emit("question.answered", actor(self.cfg.strategist, strategist), id=q.id,
-                          answer=ans, auto=auto)
+                          answer=ans, auto=auto, interactive=self.interactive)
             note = " (assumed by the squad: the user did not answer)" if auto else ""
             clar.append(f"Q: {q.text}\nA: {ans}{note}")
             if auto:
@@ -252,9 +249,10 @@ class Mission:
 
         staffed = self._staffed_roles()
         if not staffed:
-            return self._finish(t0, FAILED, self._t("没有可用的工人角色：检查 .env 里的 key 和 legion.yaml 的 members。",
-                                                     "No worker role has an available member: check the keys in .env "
-                                                     "and the members in legion.yaml."), "", [], [], [])
+            return self._finish(t0, FAILED, self._t("还没有模型能上岗。请在 .env 里填一把密钥，再运行 legion check 确认；"
+                                                     "如果是从网页派出的任务，还要重新启动 legion serve。",
+                                                     "No model can work yet. Put a key in .env and run legion check; "
+                                                     "if you sent this from the page, also restart legion serve."), "", [], [], [])
 
         # ---- strategist: battle plan ----
         catalog = "\n".join(f"- {rid} ({r.name}): {r.duty}" + (f" [tools: {', '.join(r.tools)}]" if r.tools else "")
@@ -283,7 +281,7 @@ class Mission:
             if text:
                 bus.emit("call.failed", actor(S, s), kind="bad_output", reason="battle plan was not valid JSON")
         if strategist is None or plan is None:
-            return self._finish(t0, FAILED, self._t("军师全部缺席（限流或格式错误），请稍后再试。",
+            return self._finish(t0, FAILED, self._t("参谋全部缺席（被限流，或输出格式不对），请稍后再试。",
                                                      "Every strategist was unavailable (rate limits or bad "
                                                      "output). Try again later."), "", [], [], [])
 
@@ -484,7 +482,7 @@ class Mission:
         if judged:
             head += t(f"，验收标准 {met}/{len(judged)} 通过", f", {met}/{len(judged)} acceptance criteria met")
         elif status != FAILED and not audited:
-            head += t("，未经审计（审计官缺席）", ", not audited (no auditor available)")
+            head += t("，未经审计（没有可用的审计）", ", not audited (no auditor available)")
         if revised_unchecked:
             head += t("，已按审计意见修订，但修订版未复核", ", revised after the audit; the revision was not re-checked")
         parts = [head, "", body.strip()]
@@ -493,15 +491,17 @@ class Mission:
             parts += ["", t("**未达成的验收标准**", "**Criteria not met**")]
             parts += [f"- {c['text']}" + (f" — {c['note']}" if c.get("note") else "") for c in gaps]
         if open_issues and status != FAILED:
-            parts += ["", t("**审计官认为必须改、但仍未解决的问题**", "**Must-fix problems the auditor still sees**")]
+            parts += ["", t("**审计认为必须改、但仍未解决的问题**", "**Must-fix problems the auditor still sees**")]
             parts += [f"- {p}" for p in open_issues]
         if assumptions:
             parts += ["", t("**小队替你做的假设**（你没有回答这些问题）",
-                            "**Assumptions the squad made for you** (you did not answer these)")]
+                            "**Assumptions the squad made for you** (you did not answer these)") if self.interactive else
+                      t("**小队替你做的假设**（这次没有开启提问）",
+                        "**Assumptions the squad made for you** (questions were switched off)")]
             parts += [f"- {a}" for a in assumptions]
         log = ["", "<details>", t("<summary>作战记录</summary>", "<summary>Battle log</summary>"), ""]
         if strategist:
-            log.append(t("- 军师：", "- Strategist: ") + f"{short_model(strategist)} ({strategist.provider})")
+            log.append(t("- 参谋：", "- Strategist: ") + f"{short_model(strategist)} ({strategist.provider})")
         log.append(t("- 审计：", "- Audit: ") + (audit_note or t("未审计", "not audited")))
         for st in subtasks:
             m = (who or {}).get(st["id"])

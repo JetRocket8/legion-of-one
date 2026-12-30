@@ -1,7 +1,7 @@
 /* Legion of One — the dossier: one figure's profile on a frosted sheet. DESIGN.md §6.
  * Every number comes from the mission's events. Unknown stays unknown ("—"), never guessed.
  */
-import { L, goalText } from "./i18n.js?v=6";
+import { L, goalText } from "./i18n.js?v=7";
 
 const AXES = [["speed"], ["reliability"], ["research"], ["reasoning"], ["writing"], ["thrift"]];
 const axisName = (k) => L().axes[k];
@@ -33,13 +33,13 @@ export function computeStats(events, id, priors = null) {
   if (calls.length && tokOut) s.thrift = clamp(100 - 100 * Math.log10(Math.max(1, (tokIn + tokOut) / calls.length) / 300) / Math.log10(30000 / 300));
   for (const [k] of AXES) if (s[k] === undefined && priors && priors[k] !== undefined) s[k] = clamp(priors[k]);
 
-  const last = mine[mine.length - 1];
+  const said = mine.map((e) => e).reverse().find((e) => nowLine(e));
   return {
     stats: s, samples: wins + fails.length + calls.length,
     live: {
       calls: calls.length || null, tokensIn: calls.length ? tokIn : null, tokensOut: calls.length ? tokOut : null,
       knocked: fails.length, tools: tools.length, quota: null,
-      now: last ? nowLine(last) : null,
+      now: said ? nowLine(said) : null,
     },
   };
 }
@@ -59,7 +59,9 @@ function nowLine(e) {
     case "call.done": return { icon: "done", text: N.answered(d) };
     case "subtask.retry": return { icon: "go", text: N.tookOver(d) };
     case "question.asked": return { icon: "plan", text: d.text };
-    default: return { icon: "go", text: e.type.replace(".", " ") };
+    case "plan.ready": return { icon: "plan", text: N.planned };
+    case "question.answered": return { icon: "go", text: N.gotAnswer };
+    default: return null;                                // nothing a reader would understand: keep the line before it
   }
 }
 
@@ -116,7 +118,7 @@ export function radar(stats, color, { dashed = false } = {}) {
   </svg>`;
 }
 
-const fmt = (n) => (n === null || n === undefined ? "—" : n >= 999500 ? `${(n / 1e6).toFixed(2)}M` : n >= 99950 ? `${Math.round(n / 1000)}k` : n >= 10000 ? `${(n / 1000).toFixed(1)}k` : n >= 1000 ? `${(n / 1000).toFixed(2)}k` : String(n));
+const fmt = (n) => (n === null || n === undefined ? "—" : n >= 999500 ? `${(n / 1e6).toFixed(2)}M` : n >= 99950 ? `${Math.round(n / 1000)}k` : n >= 10000 ? `${(n / 1000).toFixed(1)}k` : n >= 1000 ? `${(n / 1000).toFixed(2)}k` : esc(n));
 const PROVIDERS = { openrouter: "OpenRouter", modelscope: "ModelScope", gemini: "Google Gemini", groq: "Groq", siliconflow: "SiliconFlow", zhipu: "Zhipu", ollama: "Ollama", cerebras: "Cerebras", deepseek: "DeepSeek", openai: "OpenAI" };
 
 /** Build the dossier element. data: {roleName, role, avatar, color, model, provider, family, portrait (canvas), stats, samples, live} */
@@ -128,7 +130,7 @@ export function renderDossier(data) {
   const T = L();
   el.setAttribute("aria-label", T.dossierAria(data.roleName, data.model));
   const vals = Object.values(data.stats);
-  const power = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
+  const power = vals.length >= 3 && data.samples >= 3 ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;   // no score from a single good moment
   const LV = data.live, now = LV.now;
   el.innerHTML = `
     <div class="d-portrait">
@@ -143,7 +145,7 @@ export function renderDossier(data) {
       <p class="d-provider">${esc(PROVIDERS[data.provider] || data.provider)}</p>
       <div class="d-power">
         ${radar(data.stats, data.color, { dashed: data.samples < 3 })}
-        <div class="d-pwr" aria-label="${esc(T.powerAria(power ?? T.unknown))}"><span class="d-pwr-n">${power ?? "—"}</span><span class="d-pwr-l">${esc(T.power)}</span></div>
+        ${power === null ? `<p class="d-few">${esc(T.tooFew)}</p>` : `<div class="d-pwr" aria-label="${esc(T.powerAria(power))}"><span class="d-pwr-l">${esc(T.power)}</span><span class="d-pwr-n">${power}</span></div>`}
       </div>
       <dl class="d-live">
         <div><dt>${esc(T.toolRuns)}</dt><dd>${fmt(LV.tools)}</dd></div>

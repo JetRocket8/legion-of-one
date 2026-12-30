@@ -2,11 +2,11 @@
 
 [English](README.md)
 
-**一个 API 背后的一支 AI 小队。** 军师模型拆解你的任务；来自**不同模型家族**的侦察兵、分析员并行干活；
-再由另一个家族的审计官按验收标准检查结果，不合格就退回修改。每一步都在三维沙盘上实时上演。
+**一个 API 背后的一支 AI 小队。** 参谋模型拆解你的任务；来自**不同模型家族**的侦察兵、分析员并行干活；
+再由另一个家族的审计按验收标准检查结果，不合格就退回修改。每一步都在三维沙盘上实时上演。
 用你自己的 key，免费额度就能跑。
 
-![沙盘上的一次任务录像：侦察兵被击倒，另一位顶上，传令兵送交成果，沙盘转了一整圈，审计官退回初稿，最后交付并注明一处缺口](https://raw.githubusercontent.com/JetRocket8/legion-of-one/main/docs/images/demo.gif)
+![沙盘上的一次任务录像：侦察兵被击倒，另一位顶上，传令兵送交成果，沙盘转了一整圈，审计退回初稿，最后交付并注明一处缺口](https://raw.githubusercontent.com/JetRocket8/legion-of-one/main/docs/images/demo.gif)
 
 可以在命令行里用，用 HTTP 调，当成兼容 OpenAI 的模型接入，也可以作为 **MCP 服务**接进 Claude、Cursor 等智能体。
 
@@ -27,7 +27,7 @@ legion run "对比 Groq 和 OpenRouter 的免费额度，哪个更适合个人�
 
 结果输出到 stdout，进度输出到 stderr，所以 `legion run "…" > report.md` 可以直接存成文件。
 
-想看沙盘，就启动服务，打开它打印的地址（默认 http://127.0.0.1:8788）。点 **+** 下达任务，或在 **Missions**（列表图标）里选一段录像。
+想看沙盘，就启动服务，打开它打印的地址（默认 http://127.0.0.1:8788）。点左侧的列表图标打开**任务**面板，选**新任务**派出小队，或在那里挑一段录像。
 
 ```bash
 legion serve
@@ -42,22 +42,24 @@ legion doctor              # 检查配置、服务、后台常驻和 DeepSeek Ha
 
 ## 一次任务怎么跑
 
-1. **拆解**：军师写作战图和 2～4 条验收标准，必要时最多问你两个选择题。你没回答的按默认值走，并在结果里写明是小队替你做的假设。
+1. **拆解**：参谋写作战图和 2～4 条验收标准，必要时最多问你两个选择题。你没回答的按默认值走，并在结果里写明是小队替你做的假设。
 2. **执行**：子任务按依赖分阶段并行。侦察兵不用工具就交卷会被退回，因为那是凭记忆写的。某个模型失败（限流、超时、输出不合格）时，同角色的下一位顶上。
-3. **整合**：军师合并结果，保留来源和日期。
-4. **审计**：另一个家族的审计官逐条判定验收标准，不合格退回修改一次，再复核。
+3. **整合**：参谋合并结果，保留来源和日期。
+4. **审计**：另一个家族的审计逐条判定验收标准，不合格退回修改一次，再复核。
 5. **交付**：结果分三种：`accomplished`（已达成）、`delivered_with_gaps`（有缺口）、`failed`（未完成），并列出没达成的标准。跑完了不等于做成了。
 
 ## 沙盘
 
-小队在一座有三个战区的沙盘上干活：侦察兵和工程兵在雪山的岩台上，分析员在军舰上，军师和写手在平原。
+小队在一座有三个战区的沙盘上干活：侦察兵和工兵在雪山的岩台上，分析员在军舰上，参谋和文书在平原。
 工作成果由传令兵在各哨所之间传递。提问、被击倒、交卷、审计结论和收队会变成右侧的卡片，每张卡片都连着它说的那个士兵。
 
-![写手在平原上交卷：卡片连着那个士兵，之前的关键时刻叠在右侧](https://raw.githubusercontent.com/JetRocket8/legion-of-one/main/docs/images/hero.jpg)
+![文书在平原上交卷：卡片连着那个士兵，之前的关键时刻叠在右侧](https://raw.githubusercontent.com/JetRocket8/legion-of-one/main/docs/images/hero.jpg)
 
-- 点卡片，镜头飞到那个士兵。点同一个士兵两次，或在 **Squad** 里选人，打开档案：六项实测能力雷达图、token、工具次数和他此刻在做什么。
-- 左侧导轨打开 **Missions**、**Plan**（任务有计划时才出现）、**Result**、**Squad**。点底部那行实况说明，展开完整的 **Timeline**。
-- 快捷键：`Space` 播放或暂停，`←` `→` 上一个或下一个关键时刻，`Home` 从头播放，`Esc` 关闭。
+- 按住拖动，沙盘可以转一整圈。滚轮或双指缩放，按住右键或 `Shift` 拖动是平移，在空地上双击转回正面。
+- 点卡片，镜头飞到那个士兵。点同一个士兵两次，或在**小队**里选人，打开档案：六项实测能力雷达图、token、工具次数和他此刻在做什么。
+- 左侧的竖条打开**任务**、**计划**（任务有计划时才出现）、**结果**和**小队**。点底部那行实况说明，展开完整的**时间线**。
+- 快捷键：`Space` 播放或暂停，`←` `→` 上一个或下一个关键时刻，`Home` 从头播放，`Esc` 关闭，`Shift` 加方向键转动沙盘，`+` `−` 缩放，`0` 转回正面。
+- 网页有中文和英文两种，默认跟随浏览器，**任务**面板最下面可以切换。
 - 链接参数：`?mission=<id>` 跟随进行中的任务，`?log=<id>` 回放录像，`?demo=en` 或 `?demo=zh` 播放演示，`&at=<秒>` 停在某个时刻。
 
 <img src="https://raw.githubusercontent.com/JetRocket8/legion-of-one/main/docs/images/phone.jpg" alt="手机上的同一场任务" width="300">
@@ -101,7 +103,7 @@ claude mcp add legion -- /绝对路径/legion-of-one/.venv/bin/legion -c /绝对
 - **Claude Code**：`/plugin marketplace add JetRocket8/legion-of-one`，再 `/plugin install legion@legion-of-one`。每条提示词都是一次任务：读文件、搜索是侦察兵，改代码、跑命令是工兵，最终回答是交付。详见 [integrations/claude-code](integrations/claude-code/README.md)。
 - **Codex CLI**：同一个上报脚本，接到 Codex 的钩子上。详见 [integrations/codex](integrations/codex/README.md)。
 - **DeepSeek Harness**：侧栏插件。详见 [integrations/deepseek-harness](integrations/deepseek-harness/README.md)。
-- **其他应用**：把运行过程按 Legion 事件发到 `POST /v1/ingest`，再在应用里打开 `http://127.0.0.1:8788/?embed=1&follow=<来源名>`。详见英文 README 的同名一节。
+- **其他应用**：把运行过程按 Legion 事件发到 `POST /v1/ingest`，再在应用里打开 `http://127.0.0.1:8788/?embed=1&follow=<来源名>`，新任务开始时会自动切换；正在看的任务还没结束时，新任务会先等在一个按钮后面。详见英文 README 的同名一节。
 
 只上报工具名和简短标签，不会上报命令本身或文件内容，而且只发给你本机的 Legion 服务。
 

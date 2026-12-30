@@ -60,6 +60,8 @@ class ExternalMission:
             a = Actor(**{k: str(actor.get(k) or "")[:120] for k in ACTOR_FIELDS})
             if not a.role:
                 raise IngestError("actor.role is required")
+        if type_ == "mission.started":
+            data = {**data, "source": self.source}      # the log remembers where the mission came from
         self.bus.emit(type_, a, **data)
         self.touched = time.monotonic()
         if type_ == "mission.finished":
@@ -79,7 +81,7 @@ class ExternalMission:
         return self.result is None and now - self.touched > STALE_S
 
     def abandon(self) -> None:
-        msg = "The program running this mission stopped reporting."
+        msg = "运行这个任务的程序没有再传来消息。" if self.zh else "The program running this mission stopped reporting."
         self.add("mission.finished", None, {"status": "failed", "criteria_met": 0, "criteria_total": 0,
                                             "calls": 0, "tool_runs": 0,
                                             "seconds": round(time.monotonic() - self.started, 1), "text": msg})

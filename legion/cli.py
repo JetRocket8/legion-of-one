@@ -6,13 +6,18 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import errno
 import json
+import logging
+import os
+import platform
+import shlex
 import sys
 import threading
 import time
 from pathlib import Path
 
-from .config import ConfigError
+from .config import PRESETS, ConfigError
 from .events import load_jsonl
 from .render import line
 
@@ -72,7 +77,7 @@ async def _run(args) -> int:
             text = line(d, zh=m.zh)
             if text:
                 _err("".join(f"▸ {ln}\n" for ln in text.splitlines()).rstrip("\n"))
-        if ev.type == "question.asked" and interactive:
+        if ev.type == "question.asked" and interactive and d["data"].get("interactive"):
             ask(d)
     result = await task
     await rt.aclose()
@@ -115,6 +120,14 @@ def _check(args) -> int:
         print("\n  ! no worker role has an available member.")
     if not s["ready"]:
         print("\n  ! no strategist available: missions cannot start.")
+    used = {p.api_key_env for p in cfg.providers.values()}
+    for name, preset in PRESETS.items():
+        env = preset.get("api_key_env")
+        if env and env not in used and os.environ.get(env):
+            print(f"\n  ! {env} is set, but legion.yaml does not use {name}. Under providers, add "
+                  f"`{name}: {{preset: {name}}}`, then add its models as members (\"{name}:<model id>\").")
+    if not ok and not any(p.available for p in cfg.providers.values() if p.api_key_env):
+        print("\n  To start, OPENROUTER_API_KEY or MODELSCOPE_API_TOKEN alone is enough. Put it in .env, next to legion.yaml.")
     print("\n" + ("ready for duty." if ok else "not ready: add keys to .env or members to legion.yaml."))
     return 0 if ok else 1
 
@@ -150,14 +163,55 @@ def _replay(args) -> int:
 
 # ------------------------------------------------------------------ serve
 
+def _busy(host: str, port: int) -> str | None:
+    """Why the server cannot start on this address, or None when it is free."""
+    import socket
+
+    import httpx
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    with socket.socket(family, socket.SOCK_STREAM) as s:
+        if os.name != "nt":
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind((host, port))
+            return None
+        except OSError as e:
+            if e.errno != errno.EADDRINUSE:
+                return f"cannot listen on {host}:{port}: {e.strerror or e}"
+    url = _url(host, port)
+    try:
+        body = httpx.get(url + "/health", timeout=2, trust_env=False).json()
+        if isinstance(body, dict) and body.get("ok") and "version" in body:
+            return f"Legion is already running. Open {url} in your browser."
+    except (httpx.HTTPError, ValueError):
+        pass
+    return f"Port {port} is used by another program. Choose another one: legion serve --port {port + 1}"
+
+
+def _url(host: str, port: int) -> str:
+    """The address to open in a browser on this machine."""
+    name = "127.0.0.1" if host in ("0.0.0.0", "::", "") else f"[{host}]" if ":" in host else host
+    return f"http://{name}:{port}"
+
+
 def _serve(args) -> int:
     import uvicorn
     from .server import create_app
     rt = _runtime(args.config)
     host = args.host or rt.cfg.server["host"]
     port = args.port or int(rt.cfg.server["port"])
-    _err(f"Legion of One on http://{host}:{port}  (OpenAI-compatible model: legion)")
-    uvicorn.run(create_app(rt), host=host, port=port, log_level="warning")
+    busy = _busy(host, port)
+    if busy:
+        _err(busy)
+        return 1
+    _err(f"Legion of One is running. Open {_url(host, port)} in your browser. Press Ctrl+C to stop.")
+    _err(f"For other apps: OpenAI-compatible address {_url(host, port)}/v1, model name legion")
+    # An open page keeps its event stream open for good: do not wait for it when asked to stop,
+    # and do not print a traceback for each stream that is cut.
+    logging.getLogger("uvicorn.error").addFilter(
+        lambda r: not (r.exc_info and isinstance(r.exc_info[1], asyncio.CancelledError))
+        and "graceful shutdown exceeded" not in r.getMessage())
+    uvicorn.run(create_app(rt), host=host, port=port, log_level="warning", timeout_graceful_shutdown=1)
     return 0
 
 
@@ -206,7 +260,9 @@ def _init(folder: Path) -> int:
             dest.chmod(0o600)
         print(f"wrote  {dest}")
     where = "" if folder.resolve() == Path.cwd().resolve() else f"cd {folder} && "
-    print(f"\nNext: put at least one API key in {folder / '.env'}, then run\n  {where}legion check")
+    opener = {"Darwin": "open -e", "Windows": "notepad"}.get(platform.system(), "nano")
+    print(f"\nNext: put an API key in {folder / '.env'}. OPENROUTER_API_KEY or MODELSCOPE_API_TOKEN alone is enough to start.\n"
+          f"The file name starts with a dot, so file managers hide it. To open it:\n  {opener} {shlex.quote(str(folder / '.env'))}\nThen see who can work:\n  {where}legion check")
     return 0
 
 
@@ -234,7 +290,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--speed", type=float, default=0, help="replay at N x real time (0 = instant)")
     p.add_argument("--json", action="store_true")
 
-    s = sub.add_parser("serve", help="start the HTTP API")
+    s = sub.add_parser("serve", help="start the server and the sand table page")
     s.add_argument("--host")
     s.add_argument("--port", type=int)
 

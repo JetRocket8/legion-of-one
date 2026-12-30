@@ -196,7 +196,7 @@ def load_config(path: str | Path | None = None, env_path: str | Path | None = No
         candidates = [Path(path)] if path else [Path("legion.yaml"), Path("legion.example.yaml")]
         src = next((c for c in candidates if c.is_file()), None)
         if src is None:
-            raise ConfigError("no config found: create legion.yaml (copy legion.example.yaml)")
+            raise ConfigError("there is no legion.yaml in this folder. Run `legion init` here, or cd to the folder where you ran it.")
         data = yaml.safe_load(src.read_text(encoding="utf-8")) or {}
     if env is None:
         env = load_env(env_path or (src.parent / ".env" if src else ".env"))

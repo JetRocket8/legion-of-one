@@ -31,7 +31,7 @@ mission logs. To work on Legion itself, clone the repository and `pip install -e
 The deliverable goes to stdout and progress to stderr, so `legion run "…" > report.md` works.
 
 To watch missions, start the server and open the address it prints (http://127.0.0.1:8788 by
-default). Press **+** to send a mission, or pick a recording under **Missions** (the list icon).
+default). Open **Missions** (the list icon) and press **New mission**, or pick a recording there.
 
 ```bash
 legion serve
@@ -68,11 +68,15 @@ on the right, each tied to the soldier it is about.
 
 ![A writer on the plain hands in: the card is tied to the soldier, earlier moments stack on the right](https://raw.githubusercontent.com/JetRocket8/legion-of-one/main/docs/images/hero.jpg)
 
+- Drag to turn the board all the way round. The wheel or two fingers zoom, right drag or `Shift` with a
+  drag moves it, and a double click beside the figures shows the front again.
 - Click a card to fly to its soldier. Click a soldier twice, or pick one under **Squad**, for its
   dossier: a radar of six measured stats, tokens, tool runs and what it is doing now.
 - The rail on the left opens **Missions**, **Plan** (when the mission has one), **Result** and **Squad**.
   Click the line of narration at the bottom for the full **Timeline**.
-- Keys: `Space` play or pause, `←` `→` previous or next moment, `Home` restart, `Esc` close.
+- Keys: `Space` play or pause, `←` `→` previous or next moment, `Home` restart, `Esc` close, `Shift` with
+  the arrows turns the board, `+` `−` zoom, `0` shows the front.
+- The page speaks English or Chinese: it follows your browser, and **Missions** has a switch at the bottom.
 - Links: `?mission=<id>` follows a live mission, `?log=<id>` replays a recorded one,
   `?demo=en` or `?demo=zh` plays a demo, `&at=<seconds>` opens paused at that moment.
 
@@ -154,7 +158,8 @@ Legion can draw work that runs somewhere else. Any desktop agent, gateway or scr
 1. **Report.** Post the run as Legion events to `POST /v1/ingest` with a `source` name (see
    `legion/external.py` for the format). Nothing is sent to any model.
 2. **Show.** Open `http://127.0.0.1:8788/?embed=1&follow=<source>` in the app's side panel, a web view or
-   a browser tab. The page shows that source's newest mission and switches to each new one by itself.
+   a browser tab. The page shows that source's newest mission and switches to each new one by itself. If the
+   one on screen is still running, the new one waits behind a button.
    `follow=all` follows every source. `embed=1` (or being inside an iframe) hides "New mission".
 3. **Pop up (optional).** An app with a plugin API can listen to `GET /v1/feed`, which sends one line per
    new mission, and open its panel then. Pages served by `127.0.0.1` / `localhost` may read the feed. To

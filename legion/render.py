@@ -53,8 +53,10 @@ def line(ev: dict[str, Any], zh: bool = False) -> str | None:
         return L(f"{who} 举手提问：{d.get('text')}（{opts}；默认 {d.get('default')}）",
                  f"{who} raises a hand: {d.get('text')} ({opts}; default {d.get('default')})")
     if t == "question.answered":
-        return L(f"  回答：{d.get('answer')}" + ("（超时，小队自行决定）" if d.get("auto") else ""),
-                 f"  answer: {d.get('answer')}" + (" (no reply — the squad decided)" if d.get("auto") else ""))
+        off = d.get("interactive") is False
+        z = ("（没有开启提问，小队自行决定）" if off else "（超时，小队自行决定）") if d.get("auto") else ""
+        e = (" (questions are off, so the squad decided)" if off else " (no reply, so the squad decided)") if d.get("auto") else ""
+        return L(f"  回答：{d.get('answer')}{z}", f"  answer: {d.get('answer')}{e}")
     if t == "stage.started":
         ids = ", ".join(f"#{i}" for i in d.get("subtasks") or [])
         return L(f"第 {d.get('stage')} 阶段：{ids}", f"Stage {d.get('stage')}: {ids}")
@@ -82,14 +84,14 @@ def line(ev: dict[str, Any], zh: bool = False) -> str | None:
         return None
     if t == "audit.started":
         extra = L("（复核）", " (re-check)") if d.get("round") == 2 else ""
-        same = L("（与军师同家族）", " (same family as the strategist)") if d.get("same_family") else ""
+        same = L("（与参谋同家族）", " (same family as the strategist)") if d.get("same_family") else ""
         return L(f"{who} 正在审计{extra}{same}…", f"{who} is auditing{extra}{same}…")
     if t == "audit.verdict":
         crit = d.get("criteria") or []
         met = sum(1 for c in crit if c.get("met"))
         s = L(f"审计：验收 {met}/{len(crit)} 通过，{d.get('high', 0)} 处必须改",
               f"Audit: {met}/{len(crit)} criteria met, {d.get('high', 0)} must-fix")
-        return s + (L(" → 退回军师", " -> sent back") if d.get("sends_back") else "")
+        return s + (L(" → 退回参谋", " -> sent back") if d.get("sends_back") else "")
     if t == "revise.started":
         return L(f"{who} 按审计意见修订…", f"{who} is revising…")
     if t == "revise.done":
